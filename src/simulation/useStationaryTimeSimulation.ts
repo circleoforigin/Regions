@@ -10,6 +10,7 @@ import { resolveSpatialPiece } from '../models/Piece';
 import { mapRepository } from '../maps/MapRepository';
 import { moduleEventBus } from '../host/ModuleBus';
 import { resolvePieceLocation } from '../locations/PieceLocationResolver';
+import type { Feature } from '../models/Feature';
 
 interface StationaryTimeSimulationOptions
 {
@@ -17,6 +18,7 @@ interface StationaryTimeSimulationOptions
   activeMap: RegionMap | null;
   projectMaps: RegionMap[];
   pendingMaps: RegionMap[];
+  projectFeatures: Feature[];
   activeSections: Section[];
   activeSectionEdges: SectionEdge[];
   activeSectionNodes: SectionNode[];
@@ -38,6 +40,7 @@ export function useStationaryTimeSimulation(
     activeMap,
     projectMaps,
     pendingMaps,
+    projectFeatures,
     activeSections,
     activeSectionEdges,
     activeSectionNodes,
@@ -92,6 +95,7 @@ export function useStationaryTimeSimulation(
           activeSectionNodes,
           pendingMaps,
           projectMaps,
+          projectFeatures,
 
           preferredAreaId:
             getPreferredAreaId(
@@ -270,6 +274,7 @@ export function useStationaryTimeSimulation(
     activeMap,
     projectMaps,
     pendingMaps,
+    projectFeatures,
     activeSections,
     activeSectionEdges,
     activeSectionNodes,
@@ -372,6 +377,7 @@ export function useStationaryTimeSimulation(
     activeMap,
     projectMaps,
     pendingMaps,
+    projectFeatures,
     activeSections,
     activeSectionEdges,
     activeSectionNodes,

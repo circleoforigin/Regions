@@ -595,6 +595,7 @@ const {
   activeProject,
   activeMap,
   projectMaps,
+  projectFeatures,
   pendingMaps,
   activeSections,
   activeSectionEdges,
@@ -1959,6 +1960,7 @@ async function resolvePieceLocation(
     map,
     project,
     piece,
+    projectFeatures,
     {
       activeMapId:
         activeMap?.id ?? null,

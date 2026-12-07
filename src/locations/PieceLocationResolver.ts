@@ -12,6 +12,13 @@ import { resolveArea } from '../sections/AreaContext';
 import { sectionRepository } from '../sections/SectionRepository';
 import { sectionEdgeRepository } from '../sections/SectionEdgeRepository';
 import { sectionNodeRepository } from '../sections/SectionNodeRepository';
+import type { SectorAddress } from '../spatial/Sector';
+import {
+  getSectorAddress,
+  OVERWORLD_SECTOR_RESOLUTION,
+} from '../spatial/Sector';
+import { resolveWorldPosition } from '../spatial/WorldPositionResolver';
+import type { Feature } from '../models/Feature';
 
 interface PieceLocationResolverContext
 {
@@ -23,6 +30,7 @@ interface PieceLocationResolverContext
   pendingMaps: RegionMap[];
   projectMaps: RegionMap[];
   preferredAreaId?: string;
+  projectFeatures: Feature[];
 }
 
 export interface PieceLocation
@@ -30,6 +38,7 @@ export interface PieceLocation
   context: LocationContext;
   area: Section | undefined;
   resourceMap: RegionMap;
+  sector: SectorAddress | null;
 }
 
 export async function resolvePieceLocation(
@@ -132,9 +141,44 @@ export async function resolvePieceLocation(
       ? area.featureTypeId
       : resourceMap.featureTypeId;
 
+    const mapsById = new Map(
+    resolverContext.projectMaps.map(
+      (candidate) => [candidate.id, candidate]
+    )
+  );
+
+  for (const pendingMap of resolverContext.pendingMaps)
+  {
+    mapsById.set(pendingMap.id, pendingMap);
+  }
+
+  mapsById.set(map.id, map);
+
+  const worldPosition = resolveWorldPosition(
+    map.id,
+    piece.position,
+    [...mapsById.values()],
+    resolverContext.projectFeatures
+  );
+
+  const worldDistanceScale = worldPosition
+    ? mapsById.get(worldPosition.mapId)
+        ?.imageRegistration?.distanceScale
+    : undefined;
+
+  const sector =
+    worldPosition && worldDistanceScale
+      ? getSectorAddress(
+          worldPosition,
+          worldDistanceScale,
+          OVERWORLD_SECTOR_RESOLUTION
+        )
+      : null;
+
   return {
     area,
     resourceMap,
+    sector,
 
     context: {
       contextKind:
