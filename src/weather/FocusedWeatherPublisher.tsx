@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useWeather } from './WeatherContext';
 import type { SectorAddress } from '../spatial/Sector';
+import { moduleEventBus } from '../host/ModuleBus';
 
 export interface FocusedWeatherLocation
 {
@@ -31,10 +32,40 @@ export function FocusedWeatherPublisher({
       location.sector
     );
 
-    console.debug('Focused Piece Weather', {
-      ...location,
-      weather,
-    });
+moduleEventBus.emit('Regions.WeatherChanged', {
+  projectId: location.projectId,
+  pieceId: location.pieceId,
+  sector: location.sector,
+  time: weather.time,
+
+  weather: {
+    temperature: weather.values.temperature,
+
+...(weather.conditions
+  ? {
+      visibility: {
+        typeId: weather.conditions.visibility.id,
+      },
+
+      cloudCoverTypeId:
+        weather.conditions.cloudCover.id,
+
+      precipitation: {
+        typeId: weather.conditions.precipitation.id,
+      },
+    }
+  : {}),
+
+    wind: {
+      direction:
+        (weather.wind.direction * 45 + 90) % 360,
+
+      ...(weather.wind.speed !== null
+        ? { speed: weather.wind.speed }
+        : {}),
+    },
+  },
+});
 
   }, [weatherManager, location]);
 
