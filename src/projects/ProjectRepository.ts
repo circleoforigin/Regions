@@ -1,30 +1,43 @@
-import type {
-  Project,
-} from '../models/Project';
+import type { Project } from '../models/Project';
+import { hostedCollectionRepository } from '../host/HostedCollectionRepository';
+import { createMasterPiece } from '../models/Piece';
 
-import {
-  hostedCollectionRepository,
-} from '../host/HostedCollectionRepository';
-
-const PROJECTS_COLLECTION =
-  'projects';
+const PROJECTS_COLLECTION = 'projects';
 
 export function ensureValidPieceFocus(
   pieces: Project['pieces'],
   focusedPieceId?: string
-): string | undefined {
-  if (pieces.length === 0) return undefined;
-  if (pieces.some((piece) => piece.id === focusedPieceId)) {
+): string | undefined
+{
+  if (pieces.some(piece => piece.id === focusedPieceId))
+  {
     return focusedPieceId;
   }
-  return pieces[0].id;
+
+  return pieces.find(piece => piece.isMaster)?.id
+    ?? pieces[0]?.id;
 }
 
 function normalizeProject(project: Project): Project {
-  const pieces =
+const pieces =
   Array.isArray(project.pieces)
-    ? project.pieces
+    ? [...project.pieces]
     : [];
+
+const masterPiece = pieces.find(piece => piece.isMaster);
+
+const masterMapId =
+  project.rootMapId ?? project.mapIds?.[0];
+
+if (!masterPiece && masterMapId)
+{
+  pieces.unshift(createMasterPiece(masterMapId));
+}
+
+if (masterPiece)
+{
+  masterPiece.name = 'Master';
+}
 
 const routes =
   Array.isArray(project.routes)

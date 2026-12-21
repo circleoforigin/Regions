@@ -8248,6 +8248,7 @@ onDelete={() =>
           <div className="map-context-separator" />
         </>
       )}
+      {!piece.isMaster && (
       <button
         type="button"
         onClick={() => {
@@ -8260,6 +8261,9 @@ onDelete={() =>
           {isPieceTracked(piece) ? '✓' : ''}
         </span>
       </button>
+      )}
+      {!piece.isMaster && (
+      <>
       <div className="map-context-separator" />
       <button
         type="button"
@@ -8270,6 +8274,8 @@ onDelete={() =>
       >
         Delete
       </button>
+  </>
+)}
     </div>
   );
 })()}

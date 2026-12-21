@@ -136,19 +136,20 @@ export function useStationaryTimeSimulation(
         endTime -
         startTime;
 
-      moduleEventBus.emit(
-        'Regions.TimeProspected',
-        {
-          pieceId: piece.id,
-          mapId: piece.mapId,
-          areaId: location.area?.id,
-          startTime,
-          endTime,
-          duration,
-          piece,
-          area: location.area,
-        }
-      );
+moduleEventBus.emit(
+  'Regions.TimeProspected',
+  {
+    pieceId: piece.id,
+    mapId: piece.mapId,
+    areaId: location.area?.id,
+    sector: location.sector,
+    startTime,
+    endTime,
+    duration,
+    piece,
+    area: location.area,
+  }
+);
 
       await moduleEventBus.request(
         'occurrences.submit',

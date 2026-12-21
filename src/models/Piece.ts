@@ -63,6 +63,7 @@ export interface Piece extends SpatialAnchor
 
   appearance: PieceAppearance;
   tracked?: boolean;
+  isMaster?: boolean;
   memberPieceIds?: string[];
   /*
   * Optional data defined by the active
@@ -70,6 +71,30 @@ export interface Piece extends SpatialAnchor
   * but does not interpret its meaning.
   */
   rulesetData?: RulesetExtensionData;
+}
+
+export function createMasterPiece(mapId: string): Piece
+{
+  return {
+    id: crypto.randomUUID(),
+    kind: 'piece',
+    name: 'Master',
+    entityIds: [],
+    mapId,
+    tracked: true,
+    isMaster: true,
+
+    position: {
+      x: 0,
+      y: 0,
+    },
+
+    appearance: {
+      shape: 'circle',
+      fillColor: '#e4e4e4',
+      borderColor: '#222222',
+    },
+  };
 }
 
 export function isPieceTracked(piece: Piece): boolean {

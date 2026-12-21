@@ -54,6 +54,7 @@ import type { PathSegment } from './models/Path';
 import type { RichTextDocument } from './models/RichText';
 import type { FeatureTypeDefinition } from './models/FeatureTypeDefinition';
 import { featureTypePresets } from './structure/FeatureTypePresets';
+import { createMasterPiece } from './models/Piece';
 import type { Piece, PieceShape, PiecePathDock } from './models/Piece';
 import type {
   Route,
@@ -1457,6 +1458,8 @@ async function createProject(
     now,
   });
 
+const masterPiece = createMasterPiece(rootMap.id);
+
   const project: Project = {
     id: crypto.randomUUID(),
     name: trimmedName,
@@ -1464,7 +1467,8 @@ async function createProject(
     rootMapId: rootMap.id,
     activeMapId: rootMap.id,
     featureTypes: [],
-    pieces: [],
+    pieces: [masterPiece],
+    focusedPieceId: masterPiece.id,
     routes: [],
     globalMediaSlots: [],
     createdAt: now,
@@ -1960,7 +1964,6 @@ async function resolvePieceLocation(
     map,
     project,
     piece,
-    projectFeatures,
     {
       activeMapId:
         activeMap?.id ?? null,
@@ -1973,6 +1976,7 @@ async function resolvePieceLocation(
       activeSectionNodes,
       pendingMaps,
       projectMaps,
+      projectFeatures,
 
       preferredAreaId:
         pieceAreaContexts.current.get(
@@ -2499,7 +2503,9 @@ function handlePieceTrackedChange(pieceId: string, tracked: boolean) {
   setActiveProject({
     ...activeProject,
     pieces: activeProject.pieces.map((piece) => {
-      return piece.id === pieceId ? { ...piece, tracked } : piece;
+      return piece.id === pieceId && !piece.isMaster
+  ? { ...piece, tracked }
+  : piece;
     }),
   });
   markProjectDirty();
@@ -2522,6 +2528,7 @@ function handlePartyDrop(sourceId: string, targetId: string) {
   const source = activeProject.pieces.find((piece) => piece.id === sourceId);
   const target = activeProject.pieces.find((piece) => piece.id === targetId);
   if (!source || !target) return;
+  if (source.isMaster || target.isMaster) return;
   if (findContainingParty(source.id, activeProject.pieces) ||
       findContainingParty(target.id, activeProject.pieces)) return;
 
@@ -3316,7 +3323,7 @@ function handleSavePiece() {
       return piece.id === editingPieceId
         ? {
             ...piece,
-            name,
+            name: piece.isMaster ? 'Master' : name,
             appearance: {
               shape: pieceShapeDraft,
               fillColor: pieceFillDraft,
@@ -3333,11 +3340,19 @@ function handleSavePiece() {
 
 function handleDeletePiece() {
   if (!activeProject || !pieceToDelete) return;
+  
+  if (pieceToDelete.isMaster)
+  {
+    setPieceToDelete(null);
+    return;
+  }
+
   if (pieceToDelete.kind === 'group') {
     handleDisbandParty(pieceToDelete.id);
     setPieceToDelete(null);
     return;
   }
+
   const pieces = activeProject.pieces.filter((piece) => {
     return piece.id !== pieceToDelete.id;
   });
@@ -6215,6 +6230,13 @@ mapMediaSlotsEnabled={
               <input
                 type="text"
                 value={pieceNameDraft}
+                disabled={
+                  activeProject?.pieces.some(
+                    piece =>
+                    piece.id === editingPieceId &&
+                    piece.isMaster
+                  )
+                }
                 onChange={(event) =>
                   setPieceNameDraft(
                     event.target.value
@@ -7233,10 +7255,12 @@ onPieceBoundaryExitRequest={(
   );
 }}
 onEditPiece={handleEditPiece}
-        onDeletePiece={(piece) => {
-          mapViewportRef.current?.cancelInteractions();
-          setPieceToDelete(piece);
-        }}
+onDeletePiece={(piece) => {
+  if (piece.isMaster) return;
+
+  mapViewportRef.current?.cancelInteractions();
+  setPieceToDelete(piece);
+}}
         onRemovePartyMember={handleRemovePartyMember}
         onDisbandParty={handleDisbandParty}
         onPieceTrackedChange={handlePieceTrackedChange}
