@@ -114,6 +114,10 @@ import {
 import { hostedMapImageService } from './services/maps/HostedMapImageService';
 import { useRegionsState } from './state/RegionsStateContext';
 import { WeatherProvider } from './weather/WeatherContext';
+import {
+  FocusedWeatherPublisher,
+  type FocusedWeatherLocation,
+} from './weather/FocusedWeatherPublisher';
 
 type ProjectActionOutcome = 'unchanged' | 'saved' | 'discarded';
 type SpatialNavigationSource =
@@ -210,6 +214,9 @@ function App()
     projectFeatures,
     setProjectFeatures,
   ] = useState<Feature[]>([]);
+
+  const [focusedWeatherLocation, setFocusedWeatherLocation] =
+    useState<FocusedWeatherLocation | null>(null);
 
   const [
     activePathNetwork,
@@ -1986,6 +1993,100 @@ async function resolvePieceLocation(
     resolvedArea
   );
 }
+
+async function resolveFocusedPieceLocation()
+{
+  const project = activeProject;
+
+  if (!project?.focusedPieceId)
+  {
+    return null;
+  }
+
+  const piece = resolveSpatialPiece(
+    project.focusedPieceId,
+    project.pieces
+  );
+
+  if (!piece)
+  {
+    return null;
+  }
+
+  const map =
+    activeMap?.id === piece.mapId
+      ? activeMap
+      : pendingMaps.find(
+          item => item.id === piece.mapId
+        )
+        ?? projectMaps.find(
+          item => item.id === piece.mapId
+        )
+        ?? await mapRepository.loadMap(piece.mapId);
+
+  if (!map)
+  {
+    return null;
+  }
+
+  const location = await resolvePieceLocation(
+    map,
+    project,
+    piece
+  );
+
+  if (!location.sector)
+  {
+    return null;
+  }
+
+  return {
+    projectId: project.id,
+    pieceId: piece.id,
+    sector: location.sector,
+  };
+}
+
+useEffect(() =>
+{
+  let cancelled = false;
+
+  setFocusedWeatherLocation(null);
+
+  resolveFocusedPieceLocation()
+    .then(location =>
+    {
+      if (!cancelled)
+      {
+        setFocusedWeatherLocation(location);
+      }
+    })
+    .catch(error =>
+    {
+      if (!cancelled)
+      {
+        console.error(
+          'Unable to resolve focused weather location:',
+          error
+        );
+      }
+    });
+
+  return () =>
+  {
+    cancelled = true;
+  };
+
+}, [
+  activeProject,
+  activeMap,
+  projectMaps,
+  pendingMaps,
+  projectFeatures,
+  activeSections,
+  activeSectionEdges,
+  activeSectionNodes,
+]);
 
 function emitMapImages(map: RegionMap, project: Project, area?: Section) {
   resolveMediaSlots(project.globalMediaSlots, map.mediaSlotOverrides ?? [], area?.mediaSlotOverrides ?? []).forEach((slot) => {
@@ -5584,7 +5685,12 @@ const selectedJournalPage =
       selectedJournalPageId
   ) ?? null;
 
-  return (
+return (
+  <WeatherProvider projectId={activeProject?.id ?? null}>
+    <FocusedWeatherPublisher
+      location={focusedWeatherLocation}
+    />
+
     <div className="regions-app">
       <MenuBar
   onNewProject={
@@ -7122,7 +7228,6 @@ mapMediaSlotsEnabled={
         <p>Use Map → Assign Map Image...</p>
       </div>
     ) : activeMapImageUrl ? (
-      <WeatherProvider projectId={activeProject.id}>
       <MapViewport
         key={activeMap.id}
         ref={mapViewportRef}
@@ -7471,7 +7576,6 @@ pathSecondaryActions={(
         onSectionError={setNavigationError}
         onZoomStateChange={setZoomControl}
       />
-  </WeatherProvider>
     ) : (
   <div className="regions-empty-map">
     <h2>
@@ -7504,6 +7608,7 @@ pathSecondaryActions={(
 
 </main>
     </div>
+  </WeatherProvider>
   );
 }
 
