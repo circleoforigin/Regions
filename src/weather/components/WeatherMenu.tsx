@@ -25,6 +25,14 @@ export default function WeatherMenu({
     state.layerVisibility?.weatherTemperature ??
     defaultLayerVisibility.weatherTemperature;
 
+  const stormSystemsVisible =
+    state.layerVisibility?.weatherStormSystems ??
+    defaultLayerVisibility.weatherStormSystems;
+
+  const visibilityVisible =
+    state.layerVisibility?.weatherVisibility ??
+    defaultLayerVisibility.weatherVisibility;
+
   return (
     <div className="dropdown-menu">
       <button
@@ -86,6 +94,45 @@ export default function WeatherMenu({
     {temperatureVisible ? '✓' : ''}
   </span>
   Show Temperature
+</button>
+<button
+  type="button"
+  className="dropdown-item"
+  role="menuitemcheckbox"
+  aria-checked={stormSystemsVisible}
+  disabled={!projectActive}
+  onClick={() => {
+    dispatch({
+      type: 'layers.setVisibility',
+      layer: 'weatherStormSystems',
+      visible: !stormSystemsVisible,
+    });
+  }}
+>
+  <span className="dropdown-check">
+    {stormSystemsVisible ? '✓' : ''}
+  </span>
+  Show Storm Systems
+</button>
+
+<button
+  type="button"
+  className="dropdown-item"
+  role="menuitemcheckbox"
+  aria-checked={visibilityVisible}
+  disabled={!projectActive}
+  onClick={() => {
+    dispatch({
+      type: 'layers.setVisibility',
+      layer: 'weatherVisibility',
+      visible: !visibilityVisible,
+    });
+  }}
+>
+  <span className="dropdown-check">
+    {visibilityVisible ? '✓' : ''}
+  </span>
+  Show Visibility
 </button>
       <div className="dropdown-separator" />
 

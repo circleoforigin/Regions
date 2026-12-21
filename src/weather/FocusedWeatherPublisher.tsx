@@ -39,7 +39,7 @@ moduleEventBus.emit('Regions.WeatherChanged', {
   time: weather.time,
 
   weather: {
-    temperature: weather.values.temperature,
+    temperature: Math.round(weather.values.temperature),
 
 ...(weather.conditions
   ? {

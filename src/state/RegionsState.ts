@@ -21,6 +21,8 @@ export interface RegionsLayerVisibility {
   weatherNodes: boolean;
   weatherWind: boolean;
   weatherTemperature: boolean;
+  weatherStormSystems: boolean;
+  weatherVisibility: boolean;
 }
 
 export type RegionsLayer = keyof RegionsLayerVisibility;
@@ -37,6 +39,8 @@ export const defaultLayerVisibility: RegionsLayerVisibility = {
   weatherNodes: false,
   weatherWind: false,
   weatherTemperature: false,
+  weatherStormSystems: false,
+  weatherVisibility: false,
 };
 
 export type RegionsEditingMode =
@@ -174,12 +178,19 @@ case 'layers.setVisibility': {
   };
 
   if (action.visible) {
-    if (action.layer === 'weatherWind') {
-      visibility.weatherTemperature = false;
-    } else if (action.layer === 'weatherTemperature') {
-      visibility.weatherWind = false;
+  const weatherLayers = [
+    'weatherWind',
+    'weatherTemperature',
+    'weatherStormSystems',
+    'weatherVisibility',
+  ] as const;
+
+  if (weatherLayers.some(layer => layer === action.layer)) {
+    for (const layer of weatherLayers) {
+      visibility[layer] = layer === action.layer;
     }
   }
+}
 
   return {
     ...state,
