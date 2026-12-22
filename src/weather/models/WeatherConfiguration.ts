@@ -1,4 +1,3 @@
-
 export interface WeatherConfiguration
 {
   seed: number;
@@ -16,6 +15,8 @@ export interface WeatherConfiguration
 
   transitions: {
     cycleLength: number;
+    minimumDurationHours: number;
+    maximumDurationHours: number;
     updatesPerHour: number;
   };
 }
@@ -38,6 +39,8 @@ export const DEFAULT_WEATHER_CONFIGURATION:
 
   transitions: {
     cycleLength: 256,
-    updatesPerHour: 2,
+    minimumDurationHours: 12,
+    maximumDurationHours: 48,
+    updatesPerHour: 1,
   },
 };

@@ -8,6 +8,7 @@ import { useWeather } from '../WeatherContext';
 import WeatherTemperatureOverlay from './WeatherTemperatureOverlay';
 import WeatherNodeOverlay from './WeatherNodeOverlay';
 import WeatherWindOverlay from './WeatherWindOverlay';
+import WeatherStormSystemsOverlay from './WeatherStormSystemsOverlay';
 
 interface Point {
   x: number;
@@ -45,6 +46,7 @@ const {
   pressureField,
   windField,
   weatherManager,
+  environment,
 } = useWeather();
 
   const visibility =
@@ -54,9 +56,29 @@ const {
   const showNodes = visibility.weatherNodes;
   const showWind = visibility.weatherWind;
   const showTemperature = visibility.weatherTemperature;
+  const showStormSystems = visibility.weatherStormSystems;
+
+  const definitions = environment?.definitions;
 
   return (
     <>
+      {showStormSystems &&
+  weatherManager &&
+  definitions &&
+  map.simulationScale === 'overworld' && (
+    <WeatherStormSystemsOverlay
+      map={map}
+      registration={registration}
+      imageSize={imageSize}
+      viewportSize={viewportSize}
+      scale={scale}
+      pan={pan}
+      weatherManager={weatherManager}
+      cloudCoverCount={definitions.cloudCover.length}
+      precipitationCount={definitions.precipitation.length}
+    />
+)}
+
       {showWind &&
         configuration &&
         movementCycle &&

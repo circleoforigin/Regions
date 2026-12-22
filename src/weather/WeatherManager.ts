@@ -33,7 +33,10 @@ import {
   getWeatherTransitionPosition,
   type WeatherTransitionCycle,
 } from './WeatherTransitionCycle';
-import { createSeededRandom } from '@settingforge/module-sdk';
+import {
+  createSeededRandom,
+  deriveSeed,
+} from '@settingforge/module-sdk';
 import { deriveWeatherSeeds } from './WeatherSeedConfiguration';
 import {
   createWeatherProbabilityCharts,
@@ -188,10 +191,67 @@ export interface SectorWeatherResult {
  */
 export class WeatherManager {
   private state: WeatherManagerState;
+  private nodeTransitionOffsets = new Map<string, number>();
+  private sectorWeatherCache = new Map<string, SectorWeatherResult>();
+
+  private sectorWeatherCacheLimit = 100_000;
 
   constructor(state: WeatherManagerState) {
     this.state = state;
   }
+
+  private getNodeTransitionOffset(
+  nodeX: number,
+  nodeY: number
+): number {
+  const key = `${nodeX}:${nodeY}`;
+
+  const cached =
+    this.nodeTransitionOffsets.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const seed = deriveSeed(
+    this.state.worldSeed,
+    `weather.node.transition.offset.${nodeX}.${nodeY}`
+  );
+
+  const random = createSeededRandom(seed);
+
+  const offset = Math.floor(
+    random() *
+    this.state.transitionCycle.durationIntervals
+  );
+
+  this.nodeTransitionOffsets.set(
+    key,
+    offset
+  );
+
+  return offset;
+}
+
+private getNodeTransitionPosition(
+  nodeX: number,
+  nodeY: number,
+  time: number = this.state.time
+) {
+  const elapsedHours =
+    this.getUpdateIntervalIndex(time);
+
+  const offset =
+    this.getNodeTransitionOffset(
+      nodeX,
+      nodeY
+    );
+
+  return getWeatherTransitionPosition(
+    this.state.transitionCycle,
+    elapsedHours + offset
+  );
+}
 
  public getProbabilityCharts():
   WeatherProbabilityCharts | null {
@@ -398,9 +458,10 @@ public getNodeWeatherRolls(
   );
 }
 
-  public update(state: WeatherManagerState): void {
-    this.state = state;
-  }
+public update(state: WeatherManagerState): void {
+  this.state = state;
+  this.nodeTransitionOffsets.clear();
+}
 
   public getState(): Readonly<WeatherManagerState> {
     return this.state;
@@ -544,6 +605,20 @@ public getSectorWeather(
     );
   }
 
+  const cacheable = time === this.state.time;
+
+const cacheKey =
+  `${sector.worldMapId}:${sector.x}:${sector.y}`;
+
+if (cacheable) {
+  const cached =
+    this.sectorWeatherCache.get(cacheKey);
+
+  if (cached) {
+    return cached;
+  }
+}
+
   const {
     configuration,
     movementCycle,
@@ -676,7 +751,7 @@ const precipitationType =
     values.temperature
   );
 
-return {
+const result: SectorWeatherResult = {
   sector: { ...sector },
   time,
   blended,
@@ -685,6 +760,27 @@ return {
   wind,
   precipitationType,
 };
+
+if (cacheable) {
+  if (
+    this.sectorWeatherCache.size >=
+    this.sectorWeatherCacheLimit
+  ) {
+    const oldestKey =
+      this.sectorWeatherCache.keys().next().value;
+
+    if (oldestKey !== undefined) {
+      this.sectorWeatherCache.delete(oldestKey);
+    }
+  }
+
+  this.sectorWeatherCache.set(
+    cacheKey,
+    result
+  );
+}
+
+return result;
 }
 }
 
@@ -697,126 +793,38 @@ return {
 
 export function createGlobalWeatherTransitionCycle(
   worldSeed: number,
-  timeDefinition: WeatherTimeDefinition,
   transitionCount: number,
-  updatesPerHour: number
+  minimumDurationHours: number,
+  maximumDurationHours: number
 ): WeatherTransitionCycle {
-  const intervalsPerDay =
-    timeDefinition.hoursPerDay *
-    updatesPerHour;
-
-  // Minimum separation of three
-  // SimClock hours.
-  const minimumSpacing =
-    updatesPerHour * 3;
-
-  if (
-    !Number.isSafeInteger(updatesPerHour) ||
-    updatesPerHour <= 0 ||
-    !Number.isSafeInteger(intervalsPerDay) ||
-    !Number.isSafeInteger(minimumSpacing) ||
-    intervalsPerDay < minimumSpacing ||
-    !Number.isSafeInteger(transitionCount) ||
-    transitionCount <= 0
-  ) {
-    throw new Error(
-      'Invalid Weather transition configuration.'
-    );
-  }
-
-  const maximumDailyTransitions = Math.min(
-    3,
-    Math.floor(
-      intervalsPerDay / minimumSpacing
-    )
-  );
-
   const random = createSeededRandom(
     deriveWeatherSeeds(worldSeed).transitions
   );
 
   const offsets: number[] = [];
-  let day = 0;
+  let elapsedHours = 0;
 
-  while (offsets.length < transitionCount) {
-    const dailyCount =
-      1 + Math.floor(
-        random() * maximumDailyTransitions
+  for (
+    let index = 0;
+    index < transitionCount;
+    index++
+  ) {
+    offsets.push(elapsedHours);
+
+    const duration =
+      minimumDurationHours +
+      Math.floor(
+        random() *
+        (maximumDurationHours -
+          minimumDurationHours + 1)
       );
 
-    const slots = Array.from(
-      { length: maximumDailyTransitions },
-      (_, index) => index
-    );
-
-    // Fisher-Yates shuffle.
-    for (let i = slots.length - 1; i > 0; i--) {
-      const j = Math.floor(
-        random() * (i + 1)
-      );
-
-      [slots[i], slots[j]] = [
-        slots[j],
-        slots[i],
-      ];
-    }
-
-    const selectedSlots =
-      day === 0
-        ? [
-            0,
-            ...slots
-              .filter(slot => slot !== 0)
-              .slice(0, dailyCount - 1),
-          ]
-        : slots.slice(0, dailyCount);
-
-    selectedSlots.sort((a, b) => a - b);
-
-    const slotWidth =
-      intervalsPerDay /
-      maximumDailyTransitions;
-
-    for (const slot of selectedSlots) {
-      if (offsets.length >= transitionCount) {
-        break;
-      }
-
-      const slotStart = Math.floor(
-        slot * slotWidth
-      );
-
-      const slotEnd = Math.floor(
-        (slot + 1) * slotWidth
-      );
-
-      const maximumVariation =
-        slotEnd -
-        slotStart -
-        minimumSpacing;
-
-      const variation =
-        day === 0 && slot === 0
-          ? 0
-          : Math.floor(
-              random() *
-              (maximumVariation + 1)
-            );
-
-      offsets.push(
-        day * intervalsPerDay +
-        slotStart +
-        variation
-      );
-    }
-
-    day++;
+    elapsedHours += duration;
   }
 
   return {
     offsets,
-    durationIntervals:
-      day * intervalsPerDay,
+    durationIntervals: elapsedHours,
   };
 }
 

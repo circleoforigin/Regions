@@ -262,9 +262,9 @@ const transitionCycle = useMemo(() => {
 
 return createGlobalWeatherTransitionCycle(
   worldContext.seed,
-  clockState.era,
   configuration.transitions.cycleLength,
-  configuration.transitions.updatesPerHour
+  configuration.transitions.minimumDurationHours,
+  configuration.transitions.maximumDurationHours
 );
 }, [
   worldContext,
