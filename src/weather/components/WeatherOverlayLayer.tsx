@@ -9,6 +9,7 @@ import WeatherTemperatureOverlay from './WeatherTemperatureOverlay';
 import WeatherNodeOverlay from './WeatherNodeOverlay';
 import WeatherWindOverlay from './WeatherWindOverlay';
 import WeatherStormSystemsOverlay from './WeatherStormSystemsOverlay';
+import WeatherVisibilityOverlay from './WeatherVisibilityOverlay';
 
 interface Point {
   x: number;
@@ -57,7 +58,7 @@ const {
   const showWind = visibility.weatherWind;
   const showTemperature = visibility.weatherTemperature;
   const showStormSystems = visibility.weatherStormSystems;
-
+  const showVisibility = visibility.weatherVisibility;
   const definitions = environment?.definitions;
 
   return (
@@ -66,6 +67,26 @@ const {
   weatherManager &&
   definitions &&
   map.simulationScale === 'overworld' && (
+    {showVisibility &&
+  weatherManager &&
+  definitions &&
+  map.simulationScale === 'overworld' && (
+    <WeatherVisibilityOverlay
+      map={map}
+      registration={registration}
+      imageSize={imageSize}
+      viewportSize={viewportSize}
+      scale={scale}
+      pan={pan}
+      getSectorVisibility={(x, y) =>
+        weatherManager.getSectorWeather({
+          worldMapId: map.id,
+          x,
+          y,
+        }).conditions?.visibility.index ?? 0
+      }
+    />
+)}
     <WeatherStormSystemsOverlay
       map={map}
       registration={registration}

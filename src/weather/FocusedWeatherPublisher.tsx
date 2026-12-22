@@ -7,6 +7,9 @@ export interface FocusedWeatherLocation
 {
   projectId: string;
   pieceId: string;
+  pieceName: string;
+  mapName: string;
+  areaName?: string;
   sector: SectorAddress;
 }
 
@@ -35,6 +38,9 @@ export function FocusedWeatherPublisher({
 moduleEventBus.emit('Regions.WeatherChanged', {
   projectId: location.projectId,
   pieceId: location.pieceId,
+  pieceName: location.pieceName,
+  mapName: location.mapName,
+  areaName: location.areaName,
   sector: location.sector,
   time: weather.time,
 

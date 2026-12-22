@@ -2040,11 +2040,14 @@ async function resolveFocusedPieceLocation()
     return null;
   }
 
-  return {
-    projectId: project.id,
-    pieceId: piece.id,
-    sector: location.sector,
-  };
+return {
+  projectId: project.id,
+  pieceId: piece.id,
+  pieceName: piece.name,
+  mapName: map.name,
+  areaName: location.area?.name,
+  sector: location.sector,
+};
 }
 
 useEffect(() =>

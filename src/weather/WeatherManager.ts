@@ -41,7 +41,6 @@ import { deriveWeatherSeeds } from './WeatherSeedConfiguration';
 import {
   createWeatherProbabilityCharts,
   generateWeatherNodeMidpointTarget,
-  interpolateWeatherConditionRolls,
   finalizeWeatherConditionRolls,
   resolveWeatherConditions,
   getWeatherConditionTemperatureModifier,
@@ -347,12 +346,11 @@ public getNodeMidpointTarget(
 }
 
 /**
- * Returns the current atmospheric rolls
- * for a Weather Node at an arbitrary
- * simulation time.
+ * Resolves a Weather Node's atmospheric rolls.
  *
- * Weather rolls change exclusively at
- * UpdateInterval boundaries.
+ * Rolls interpolate during the first hour
+ * of each transition and remain stable
+ * until the next transition begins.
  */
 public getNodeWeatherRolls(
   nodeX: number,
@@ -361,106 +359,89 @@ public getNodeWeatherRolls(
 ): WeatherConditionRolls {
   const {
     worldSeed,
-    transitionCycle,
+    configuration,
   } = this.state;
 
-  const currentInterval =
-    this.getUpdateIntervalIndex(time);
+  const width = configuration.plane.width;
+  const height = configuration.plane.height;
 
-  const currentPosition =
-    getWeatherTransitionPosition(
-      transitionCycle,
-      currentInterval
-    );
+  const x = ((nodeX % width) + width) % width;
+  const y = ((nodeY % height) + height) % height;
+
+  const position =
+    this.getNodeTransitionPosition(x, y, time);
+
+  const offset =
+    this.getNodeTransitionOffset(x, y);
+
+  const intervalSeconds =
+    this.getUpdateIntervalSeconds();
+
+  const scheduleHour =
+    time / intervalSeconds + offset;
+
+  const elapsedHours =
+    scheduleHour - position.startInterval;
 
   const currentTarget =
-    this.getNodeMidpointTarget(
-      nodeX,
-      nodeY,
-      time
-    );
-
-  // At the midpoint, every property has
-  // reached its generated target.
-  if (
-    currentInterval ===
-    currentPosition.midpointInterval
-  ) {
-    return { ...currentTarget.rolls };
-  }
-
-  // Before the current midpoint, move
-  // from the previous midpoint target
-  // toward the current midpoint target.
-  if (
-    currentInterval <
-    currentPosition.midpointInterval
-  ) {
-    const previousPosition =
-      getWeatherTransitionPosition(
-        transitionCycle,
-        currentPosition.startInterval - 1
-      );
-
-    const previousTarget =
-      generateWeatherNodeMidpointTarget(
-        worldSeed,
-        currentTarget.nodeX,
-        currentTarget.nodeY,
-        previousPosition.index
-      );
-
-    const totalUpdateIntervals =
-      currentPosition.midpointInterval -
-      previousPosition.midpointInterval;
-
-    const elapsedUpdateIntervals =
-      currentInterval -
-      previousPosition.midpointInterval;
-
-    return interpolateWeatherConditionRolls(
-      previousTarget.rolls,
-      currentTarget.rolls,
-      totalUpdateIntervals,
-      elapsedUpdateIntervals
-    );
-  }
-
-  // After the current midpoint, move
-  // toward the next midpoint target.
-  const nextPosition =
-    getWeatherTransitionPosition(
-      transitionCycle,
-      currentPosition.endInterval
-    );
-
-  const nextTarget =
     generateWeatherNodeMidpointTarget(
       worldSeed,
-      currentTarget.nodeX,
-      currentTarget.nodeY,
-      nextPosition.index
-    );
+      x,
+      y,
+      position.index
+    ).rolls;
 
-  const totalUpdateIntervals =
-    nextPosition.midpointInterval -
-    currentPosition.midpointInterval;
+  // Hold the current rolls after the first hour.
+  if (elapsedHours >= 1) {
+    return currentTarget;
+  }
 
-  const elapsedUpdateIntervals =
-    currentInterval -
-    currentPosition.midpointInterval;
+  const previousTarget =
+    generateWeatherNodeMidpointTarget(
+      worldSeed,
+      x,
+      y,
+      position.index - 1
+    ).rolls;
 
-  return interpolateWeatherConditionRolls(
-    currentTarget.rolls,
-    nextTarget.rolls,
-    totalUpdateIntervals,
-    elapsedUpdateIntervals
+  const progress = Math.max(
+    0,
+    Math.min(1, elapsedHours)
   );
+
+  const interpolate = (
+    from: number,
+    to: number
+  ): number =>
+    from + (to - from) * progress;
+
+  return {
+    visibility: interpolate(
+      previousTarget.visibility,
+      currentTarget.visibility
+    ),
+
+    cloudCover: interpolate(
+      previousTarget.cloudCover,
+      currentTarget.cloudCover
+    ),
+
+    precipitation: interpolate(
+      previousTarget.precipitation,
+      currentTarget.precipitation
+    ),
+
+    windStrength: interpolate(
+      previousTarget.windStrength,
+      currentTarget.windStrength
+    ),
+  };
 }
 
 public update(state: WeatherManagerState): void {
   this.state = state;
   this.nodeTransitionOffsets.clear();
+  this.sectorWeatherCache.clear();
 }
 
   public getState(): Readonly<WeatherManagerState> {

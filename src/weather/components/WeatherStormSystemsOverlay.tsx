@@ -36,9 +36,9 @@ interface WeatherStormSystemsOverlayProps {
   precipitationCount: number;
 }
 
-const CLOUD_LIGHT = 208;
-const CLOUD_DARK = 96;
-const CLOUD_OPACITY = 0.65;
+const CLOUD_LIGHT = 175;
+const CLOUD_DARK = 65;
+const CLOUD_OPACITY = 0.55;
 
 const PRECIPITATION_MIN_SIZE = 0.3;
 const PRECIPITATION_MAX_SIZE = 1.0;
