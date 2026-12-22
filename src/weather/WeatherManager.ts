@@ -1,5 +1,8 @@
 import type { WeatherConfiguration } from './models/WeatherConfiguration';
-import type { WeatherPressureField } from './generation/WeatherPressureFieldGenerator';
+import type {
+  WeatherPressureField,
+  WeatherPressure,
+} from './generation/WeatherPressureFieldGenerator';
 import {
   getAtmosphericWindDirection,
   resolveWeatherWindSpeed,
@@ -49,6 +52,10 @@ import {
   type WeatherProbabilityCharts,
   type WeatherResolvedConditions,
 } from './generation/WeatherConditionGenerator';
+import {
+  resolveSpecialWeather,
+  type WeatherConditionContext,
+} from './generation/WeatherSpecialGenerator';
 
 export interface WeatherTimeDefinition {
   secondsPerMinute: number;
@@ -151,6 +158,7 @@ export type WeatherPrecipitationType =
 export interface SectorWeatherResult {
   sector: SectorAddress;
   time: number;
+  pressure: WeatherPressure;
 
   /**
    * Raw values after Weather Node blending.
@@ -177,6 +185,7 @@ export interface SectorWeatherResult {
    */
   wind: WeatherResolvedWind;
   precipitationType: WeatherPrecipitationType | null;
+  specialWeather: string[];
 }
 
 /**
@@ -623,6 +632,7 @@ if (cacheable) {
     ((time / secondsPerDay) % 1 + 1) % 1;
 
   let pressureConditionModifier = 0;
+  let weightedPressure = 0;
   const weightedNodes: WeightedWeatherNode[] =
     influences.map(influence => {
       const {
@@ -644,6 +654,8 @@ if (cacheable) {
           nodeX,
           nodeY
         );
+
+      weightedPressure += pressure * weight;
 
       pressureConditionModifier +=
         getPressureConditionModifier(
@@ -670,12 +682,18 @@ if (cacheable) {
       };
     });
 
-const blended =
-  blendWeatherValues(weightedNodes);
+const blended = blendWeatherValues(weightedNodes);
+const sectorPressure: WeatherPressure =
+  weightedPressure >= 0.35
+    ? 1
+    : weightedPressure <= -0.35
+      ? -1
+      : 0;
 
 const modifiedRolls: WeatherConditionRolls = {
-  visibility:
-    blended.visibility,
+visibility:
+  blended.visibility -
+    pressureConditionModifier,
 
   cloudCover:
     blended.cloudCover +
@@ -732,14 +750,46 @@ const precipitationType =
     values.temperature
   );
 
+const environment = this.state.environment;
+
+const specialWeatherContext: WeatherConditionContext = {
+  temperature: values.temperature,
+
+  visibility: conditions?.visibility.id,
+  cloudCover: conditions?.cloudCover.id,
+  precipitation: conditions?.precipitation.id,
+  windStrength: conditions?.windStrength.id,
+
+  precipitationType:
+    conditions && conditions.precipitation.index > 0
+      ? precipitationType ?? undefined
+      : undefined,
+
+  windSpeed: wind.speed ?? undefined,
+
+  pressure: sectorPressure,
+
+  season: environment?.seasonId,
+
+  timeOfDay:
+    dayFraction * this.state.timeDefinition.hoursPerDay,
+};
+
+const specialWeather = resolveSpecialWeather(
+  environment?.definitions?.specialWeather ?? [],
+  specialWeatherContext
+);
+
 const result: SectorWeatherResult = {
   sector: { ...sector },
   time,
+  pressure: sectorPressure,
   blended,
   values,
   conditions,
   wind,
   precipitationType,
+  specialWeather,
 };
 
 if (cacheable) {

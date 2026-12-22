@@ -1,15 +1,18 @@
-
 import { useEffect, useRef } from 'react';
-
 import type {
   Map as RegionMap,
   MapImageRegistration,
 } from '../../models/Map';
-
 import {
   getSectorSizeInMapUnits,
   OVERWORLD_SECTOR_RESOLUTION,
 } from '../../spatial/Sector';
+import type { WeatherSpecialDefinition } from '../WeatherEnvironment';
+import type { SectorWeatherResult } from '../WeatherManager';
+import {
+  getSpecialWeatherAppearance,
+  renderSpecialWeatherFill,
+} from './WeatherSpecialRenderer';
 
 interface Point {
   x: number;
@@ -21,7 +24,7 @@ interface Size {
   height: number;
 }
 
-interface WeatherTemperatureOverlayProps {
+interface WeatherVisibilityOverlayProps {
   map: RegionMap;
   registration: MapImageRegistration;
   imageSize: Size;
@@ -29,70 +32,26 @@ interface WeatherTemperatureOverlayProps {
   scale: number;
   pan: Point;
 
-getSectorVisibility: (
+specialWeatherDefinitions: WeatherSpecialDefinition[];
+
+getSectorWeather: (
   sectorX: number,
   sectorY: number
-) => number;
+) => SectorWeatherResult;
 }
 
 const HAZE_COLOR = 'rgba(190, 180, 155, 0.35)';
 
-function getTemperatureColor(
-  temperature: number
-): string {
-  if (!Number.isFinite(temperature)) {
-    throw new Error('Invalid sector temperature.');
-  }
-
-const value = Math.max(
-  0,
-  Math.min(
-    100,
-    Math.floor(temperature / 5) * 5
-  )
-);
-
-  for (
-    let index = 1;
-    index < TEMPERATURE_COLORS.length;
-    index++
-  ) {
-    const lower = TEMPERATURE_COLORS[index - 1];
-    const upper = TEMPERATURE_COLORS[index];
-
-    if (value > upper.temperature) {
-      continue;
-    }
-
-    const fraction =
-      (value - lower.temperature) /
-      (upper.temperature - lower.temperature);
-
-    const channels = lower.rgb.map(
-      (channel, channelIndex) =>
-        Math.round(
-          channel +
-          (
-            upper.rgb[channelIndex] - channel
-          ) * fraction
-        )
-    );
-
-    return `rgb(${channels.join(',')})`;
-  }
-
-  return 'rgb(255,23,8)';
-}
-
-export default function WeatherTemperatureOverlay({
+export default function WeatherVisibilityOverlay({
   map,
   registration,
   imageSize,
   viewportSize,
   scale,
   pan,
-  getSectorVisibility,
-}: WeatherTemperatureOverlayProps) {
+  specialWeatherDefinitions,
+  getSectorWeather,
+}: WeatherVisibilityOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -173,25 +132,21 @@ export default function WeatherTemperatureOverlay({
       return;
     }
 
-    // Sector addresses identify cells.
-// Sector (0, 0) spans coordinates
-// 0 through one sector width.
+    const startX = Math.floor(
+      (left - originX) / stepPx
+    );
 
-const startX = Math.floor(
-  (left - originX) / stepPx
-);
+    const endX = Math.ceil(
+      (right - originX) / stepPx
+    ) - 1;
 
-const endX = Math.ceil(
-  (right - originX) / stepPx
-) - 1;
+    const startY = Math.floor(
+      (top - originY) / stepPx
+    );
 
-const startY = Math.floor(
-  (top - originY) / stepPx
-);
-
-const endY = Math.ceil(
-  (bottom - originY) / stepPx
-) - 1;
+    const endY = Math.ceil(
+      (bottom - originY) / stepPx
+    ) - 1;
 
     context.save();
 
@@ -204,25 +159,59 @@ const endY = Math.ceil(
     );
     context.clip();
 
-    for (let y = startY; y <= endY; y++) {
-  for (let x = startX; x <= endX; x++) {
-    const visibility = getSectorVisibility(x, y);
-
-    if (visibility <= 0) continue;
-
     context.fillStyle = HAZE_COLOR;
 
-    context.fillRect(
-      originX + x * stepPx,
-      originY + y * stepPx,
-      stepPx,
-      stepPx
+    for (let y = startY; y <= endY; y++) {
+  for (let x = startX; x <= endX; x++) {
+    const weather = getSectorWeather(x, y);
+
+    const visibility =
+      weather.conditions?.visibility.index ?? 0;
+
+    const specialWeather =
+      getSpecialWeatherAppearance(
+        weather.specialWeather,
+        specialWeatherDefinitions,
+        'visibility'
+      );
+
+    const specialFill = specialWeather.find(
+      definition =>
+        definition.appearance.symbol === 'fill'
     );
+
+    const replaceExisting =
+      specialFill?.appearance.replaceExisting ?? false;
+
+    const sectorX = originX + x * stepPx;
+    const sectorY = originY + y * stepPx;
+
+    if (visibility > 0 && !replaceExisting) {
+      context.fillStyle = HAZE_COLOR;
+
+      context.fillRect(
+        sectorX,
+        sectorY,
+        stepPx,
+        stepPx
+      );
+    }
+
+    if (specialFill) {
+      renderSpecialWeatherFill(
+        context,
+        specialFill,
+        sectorX,
+        sectorY,
+        stepPx
+      );
+    }
   }
 }
 
     context.restore();
   }, [
+    map.id,
     map.simulationScale,
     registration,
     imageSize.width,
@@ -232,7 +221,8 @@ const endY = Math.ceil(
     scale,
     pan.x,
     pan.y,
-    getSectorVisibility,
+    specialWeatherDefinitions,
+    getSectorWeather,
   ]);
 
   return (

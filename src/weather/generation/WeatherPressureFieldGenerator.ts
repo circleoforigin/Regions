@@ -629,5 +629,5 @@ export function generateWeatherPressureFields(
 export function getPressureConditionModifier(
   pressure: WeatherPressure
 ): number {
-  return pressure * -5;
+  return pressure * -10;
 }

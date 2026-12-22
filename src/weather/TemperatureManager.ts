@@ -26,8 +26,8 @@ export const MAX_PRESSURE_TEMPERATURE_MODIFIER = 5;
  * 0 = at the solstice
  * 0.5 = halfway between solstice and season end
  */
-export const ESTIVAL_TEMPERATURE_LAG = 0.5;
-export const HIBERNAL_TEMPERATURE_LAG = 0.5;
+export const ESTIVAL_TEMPERATURE_LAG = 0.25;
+export const HIBERNAL_TEMPERATURE_LAG = 0.25;
 
 export interface DailyTemperatureRangeCycle {
   values: number[];
@@ -343,6 +343,68 @@ export function interpolateSeasonalTemperature(
   );
 }
 
+function interpolateSeasonalProfile(
+  anchors: SeasonalTemperatureAnchor[],
+  index: number,
+  time: number
+): number {
+  const start = anchors[index - 1];
+  const end = anchors[index];
+
+  const duration = end.time - start.time;
+  const slope =
+    (end.temperature - start.temperature) / duration;
+
+  const getTangent = (anchorIndex: number): number => {
+    if (
+      anchorIndex === 0 ||
+      anchorIndex === anchors.length - 1
+    ) {
+      return 0;
+    }
+
+    const previous = anchors[anchorIndex - 1];
+    const current = anchors[anchorIndex];
+    const next = anchors[anchorIndex + 1];
+
+    const h1 = current.time - previous.time;
+    const h2 = next.time - current.time;
+
+    const d1 =
+      (current.temperature - previous.temperature) / h1;
+
+    const d2 =
+      (next.temperature - current.temperature) / h2;
+
+    if (d1 * d2 <= 0) {
+      return 0;
+    }
+
+    const w1 = 2 * h2 + h1;
+    const w2 = h2 + 2 * h1;
+
+    return (w1 + w2) / (w1 / d1 + w2 / d2);
+  };
+
+  const m0 = slope === 0 ? 0 : getTangent(index - 1);
+  const m1 = slope === 0 ? 0 : getTangent(index);
+
+  const t = Math.max(
+    0,
+    Math.min(1, (time - start.time) / duration)
+  );
+
+  const t2 = t * t;
+  const t3 = t2 * t;
+
+  return (
+    (2 * t3 - 3 * t2 + 1) * start.temperature +
+    (t3 - 2 * t2 + t) * duration * m0 +
+    (-2 * t3 + 3 * t2) * end.temperature +
+    (t3 - t2) * duration * m1
+  );
+}
+
 /**
  * Resolves the seasonal baseline temperature
  * from a chronologically ordered anchor profile.
@@ -399,11 +461,11 @@ export function getSeasonalBaselineTemperature(
     const end = anchors[index];
 
     if (time <= end.time) {
-      return interpolateSeasonalTemperature(
-        anchors[index - 1],
-        end,
-        time
-      );
+return interpolateSeasonalProfile(
+  anchors,
+  index,
+  time
+);
     }
   }
 

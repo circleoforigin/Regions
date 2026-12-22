@@ -2,9 +2,11 @@ import type {
   Map as RegionMap,
   MapImageRegistration,
 } from '../../models/Map';
+
 import { useRegionsState } from '../../state/RegionsStateContext';
 import { defaultLayerVisibility } from '../../state/RegionsState';
 import { useWeather } from '../WeatherContext';
+
 import WeatherTemperatureOverlay from './WeatherTemperatureOverlay';
 import WeatherNodeOverlay from './WeatherNodeOverlay';
 import WeatherWindOverlay from './WeatherWindOverlay';
@@ -40,15 +42,15 @@ export default function WeatherOverlayLayer({
 }: WeatherOverlayLayerProps) {
   const { state } = useRegionsState();
 
-const {
-  configuration,
-  movementCycle,
-  movementStep,
-  pressureField,
-  windField,
-  weatherManager,
-  environment,
-} = useWeather();
+  const {
+    configuration,
+    movementCycle,
+    movementStep,
+    pressureField,
+    windField,
+    weatherManager,
+    environment,
+  } = useWeather();
 
   const visibility =
     state.layerVisibility ??
@@ -59,46 +61,49 @@ const {
   const showTemperature = visibility.weatherTemperature;
   const showStormSystems = visibility.weatherStormSystems;
   const showVisibility = visibility.weatherVisibility;
+
   const definitions = environment?.definitions;
 
   return (
     <>
+      {showVisibility &&
+        weatherManager &&
+        definitions &&
+        map.simulationScale === 'overworld' && (
+          <WeatherVisibilityOverlay
+            map={map}
+            registration={registration}
+            imageSize={imageSize}
+            viewportSize={viewportSize}
+            scale={scale}
+            pan={pan}
+            specialWeatherDefinitions={definitions.specialWeather}
+            getSectorWeather={(x, y) =>
+              weatherManager.getSectorWeather({
+                worldMapId: map.id,
+                x,
+                y,
+              })
+            }
+          />
+        )}
+
       {showStormSystems &&
-  weatherManager &&
-  definitions &&
-  map.simulationScale === 'overworld' && (
-    {showVisibility &&
-  weatherManager &&
-  definitions &&
-  map.simulationScale === 'overworld' && (
-    <WeatherVisibilityOverlay
-      map={map}
-      registration={registration}
-      imageSize={imageSize}
-      viewportSize={viewportSize}
-      scale={scale}
-      pan={pan}
-      getSectorVisibility={(x, y) =>
-        weatherManager.getSectorWeather({
-          worldMapId: map.id,
-          x,
-          y,
-        }).conditions?.visibility.index ?? 0
-      }
-    />
-)}
-    <WeatherStormSystemsOverlay
-      map={map}
-      registration={registration}
-      imageSize={imageSize}
-      viewportSize={viewportSize}
-      scale={scale}
-      pan={pan}
-      weatherManager={weatherManager}
-      cloudCoverCount={definitions.cloudCover.length}
-      precipitationCount={definitions.precipitation.length}
-    />
-)}
+        weatherManager &&
+        definitions &&
+        map.simulationScale === 'overworld' && (
+          <WeatherStormSystemsOverlay
+            map={map}
+            registration={registration}
+            imageSize={imageSize}
+            viewportSize={viewportSize}
+            scale={scale}
+            pan={pan}
+            weatherManager={weatherManager}
+            cloudCoverCount={definitions.cloudCover.length}
+            precipitationCount={definitions.precipitation.length}
+          />
+        )}
 
       {showWind &&
         configuration &&
@@ -119,42 +124,43 @@ const {
           />
         )}
 
-        {showTemperature &&
-            weatherManager &&
-            map.simulationScale === 'overworld' && (
-                <WeatherTemperatureOverlay
-                    map={map}
-                    registration={registration}
-                    imageSize={imageSize}
-                    viewportSize={viewportSize}
-                    scale={scale}
-                    pan={pan}
-                    getSectorTemperature={(sectorX, sectorY) =>
-                        weatherManager.getTemperatureAtSector(
-                            map.id,
-                            sectorX,
-                            sectorY
-                        )
-                    }
-                />
+      {showTemperature &&
+        weatherManager &&
+        map.simulationScale === 'overworld' && (
+          <WeatherTemperatureOverlay
+            map={map}
+            registration={registration}
+            imageSize={imageSize}
+            viewportSize={viewportSize}
+            scale={scale}
+            pan={pan}
+            getSectorTemperature={(sectorX, sectorY) =>
+              weatherManager.getTemperatureAtSector(
+                map.id,
+                sectorX,
+                sectorY
+              )
+            }
+          />
         )}
-        {showNodes &&
-            configuration &&
-            movementCycle &&
-            movementStep !== null &&
-            pressureField && (
-                <WeatherNodeOverlay
-                    map={map}
-                    registration={registration}
-                    imageSize={imageSize}
-                    viewportSize={viewportSize}
-                    scale={scale}
-                    pan={pan}
-                    pressureField={pressureField}
-                    movementCycle={movementCycle}
-                    configuration={configuration}
-                    movementStep={movementStep}
-                />
+
+      {showNodes &&
+        configuration &&
+        movementCycle &&
+        movementStep !== null &&
+        pressureField && (
+          <WeatherNodeOverlay
+            map={map}
+            registration={registration}
+            imageSize={imageSize}
+            viewportSize={viewportSize}
+            scale={scale}
+            pan={pan}
+            pressureField={pressureField}
+            movementCycle={movementCycle}
+            configuration={configuration}
+            movementStep={movementStep}
+          />
         )}
     </>
   );

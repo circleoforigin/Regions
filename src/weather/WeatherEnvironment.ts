@@ -26,14 +26,59 @@ export interface WeatherWindDirectionDefinition
   degrees: number;
 }
 
+export type WeatherOverlayMode =
+  | 'none'
+  | 'visibility'
+  | 'stormSystems'
+  | 'wind'
+  | 'temperature';
+
+export type WeatherConditionId =
+  | 'temperature'
+  | 'visibility'
+  | 'cloudCover'
+  | 'precipitation'
+  | 'precipitationType'
+  | 'windStrength'
+  | 'windSpeed'
+  | 'pressure'
+  | 'season'
+  | 'timeOfDay';
+
+export type WeatherConditionRequirement =
+  | {
+      type: 'condition';
+      conditionId: WeatherConditionId;
+      operator:
+        | 'equals'
+        | 'notEquals'
+        | 'greaterThan'
+        | 'lessThan'
+        | 'greaterThanOrEqual'
+        | 'lessThanOrEqual';
+      value: string | number | boolean;
+    }
+  | {
+      type: 'all' | 'any';
+      requirements: WeatherConditionRequirement[];
+    }
+  | {
+      type: 'not';
+      requirement: WeatherConditionRequirement;
+    };
+
 export interface WeatherSpecialDefinition
-  extends WeatherWeightedDefinition {
+  extends WeatherNamedDefinition {
   description?: string;
-  requirements: {
-    conditionId: string;
-    operator: string;
-    value: string | number | boolean;
-  }[];
+  overlayMode: WeatherOverlayMode;
+  appearance: {
+    symbol: string;
+    color: string;
+    opacity: number;
+    replaceExisting: boolean;
+    priority: number;
+  };
+  requirements: WeatherConditionRequirement[];
   effects: {
     conditionId: string;
     value: string | number | boolean;
@@ -51,7 +96,6 @@ export interface WeatherSeasonWeights {
   cloudCover: WeatherWeightVector[];
   precipitation: WeatherWeightVector[];
   windStrength: WeatherWeightVector[];
-  specialWeather: WeatherWeightVector[];
 }
 
 export interface WeatherEnvironmentDefinitions {
@@ -62,10 +106,10 @@ export interface WeatherEnvironmentDefinitions {
     rainSnowThreshold: number;
   };
 
-visibility: WeatherWeightedDefinition[];
-cloudCover: WeatherWeightedDefinition[];
-precipitation: WeatherWeightedDefinition[];
-windStrength: WeatherWindStrengthDefinition[];
+  visibility: WeatherWeightedDefinition[];
+  cloudCover: WeatherWeightedDefinition[];
+  precipitation: WeatherWeightedDefinition[];
+  windStrength: WeatherWindStrengthDefinition[];
   windDirections: WeatherWindDirectionDefinition[];
   specialWeather: WeatherSpecialDefinition[];
 
