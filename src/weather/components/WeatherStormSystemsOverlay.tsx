@@ -1,18 +1,20 @@
 import { useEffect, useRef } from 'react';
-
 import type {
   Map as RegionMap,
   MapImageRegistration,
 } from '../../models/Map';
-
 import {
   getSectorSizeInMapUnits,
   OVERWORLD_SECTOR_RESOLUTION,
 } from '../../spatial/Sector';
-
-import type {
-  WeatherManager,
-} from '../WeatherManager';
+import type { WeatherManager } from '../WeatherManager';
+import type { WeatherSpecialDefinition } from '../WeatherEnvironment';
+import {
+  getSpecialWeatherAppearance,
+  renderSpecialWeatherFill,
+  renderSpecialWeatherSymbol,
+} from './WeatherSpecialRenderer';
+import { resolveSymbol } from '../../symbols/SymbolResolver';
 
 interface Point {
   x: number;
@@ -34,6 +36,7 @@ interface WeatherStormSystemsOverlayProps {
   weatherManager: WeatherManager;
   cloudCoverCount: number;
   precipitationCount: number;
+  specialWeatherDefinitions: WeatherSpecialDefinition[];
 }
 
 const CLOUD_LIGHT = 175;
@@ -176,6 +179,7 @@ export default function WeatherStormSystemsOverlay({
   weatherManager,
   cloudCoverCount,
   precipitationCount,
+  specialWeatherDefinitions,
 }: WeatherStormSystemsOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -280,6 +284,13 @@ export default function WeatherStormSystemsOverlay({
       type: 'rain' | 'snow' | null;
     }[] = [];
 
+    const specialWeatherIcons: {
+        x: number;
+        y: number;
+        size: number;
+        definition: WeatherSpecialDefinition;
+    }[] = [];
+
     context.save();
 
     context.beginPath();
@@ -301,41 +312,125 @@ export default function WeatherStormSystemsOverlay({
           y,
         });
 
-        if (!weather.conditions) continue;
+const sectorLeft = originX + x * stepPx;
+const sectorTop = originY + y * stepPx;
 
-        const sectorLeft = originX + x * stepPx;
-        const sectorTop = originY + y * stepPx;
+const specialWeather = getSpecialWeatherAppearance(
+  weather.specialWeather,
+  specialWeatherDefinitions,
+  'stormSystems'
+);
 
-        const cloudColor = getCloudColor(
-          weather.conditions.cloudCover.index,
-          cloudCoverCount
-        );
+const specialFill = specialWeather.find(
+  definition => definition.appearance.symbol === 'fill'
+);
 
-        if (cloudColor) {
-          context.fillStyle = cloudColor;
+const specialSymbols = specialWeather.filter(
+  definition =>
+    definition.appearance.symbol !== 'fill' &&
+    resolveSymbol(definition.appearance.symbol) !== undefined
+);
 
-          context.fillRect(
-            sectorLeft,
-            sectorTop,
-            stepPx,
-            stepPx
-          );
-        }
+const replaceExisting =
+  (specialFill?.appearance.replaceExisting ?? false) ||
+  specialSymbols.some(
+    definition => definition.appearance.replaceExisting
+  );
 
-        const precipitationSize = getPrecipitationSize(
-          weather.conditions.precipitation.index,
-          precipitationCount,
-          stepPx
-        );
+const cloudColor = getCloudColor(
+  weather.conditions?.cloudCover.index ?? 0,
+  cloudCoverCount
+);
 
-        if (precipitationSize > 0) {
-          precipitationIcons.push({
-            x: sectorLeft + stepPx / 2,
-            y: sectorTop + stepPx / 2,
-            size: precipitationSize,
-            type: weather.precipitationType,
-          });
-        }
+if (cloudColor && !replaceExisting) {
+  context.fillStyle = cloudColor;
+
+  context.fillRect(
+    sectorLeft,
+    sectorTop,
+    stepPx,
+    stepPx
+  );
+}
+
+if (specialFill) {
+  renderSpecialWeatherFill(
+    context,
+    specialFill,
+    sectorLeft,
+    sectorTop,
+    stepPx
+  );
+}
+
+const precipitationSize = replaceExisting
+  ? 0
+  : getPrecipitationSize(
+      weather.conditions?.precipitation.index ?? 0,
+      precipitationCount,
+      stepPx
+    );
+
+const hasPrecipitation = precipitationSize > 0;
+
+const iconCount =
+  specialSymbols.length +
+  (hasPrecipitation ? 1 : 0);
+
+const iconColumns = Math.max(
+  1,
+  Math.ceil(Math.sqrt(iconCount))
+);
+
+const iconRows = Math.max(
+  1,
+  Math.ceil(iconCount / iconColumns)
+);
+
+const slotSize = stepPx / Math.max(
+  iconColumns,
+  iconRows
+);
+
+function getIconPosition(index: number) {
+  const row = Math.floor(index / iconColumns);
+  const column = index % iconColumns;
+
+  const rowCount = Math.min(
+    iconColumns,
+    iconCount - row * iconColumns
+  );
+
+  return {
+    x:
+      sectorLeft + stepPx / 2 +
+      (column - (rowCount - 1) / 2) * slotSize,
+    y:
+      sectorTop + stepPx / 2 +
+      (row - (iconRows - 1) / 2) * slotSize,
+  };
+}
+
+let iconIndex = 0;
+
+if (hasPrecipitation) {
+  precipitationIcons.push({
+    ...getIconPosition(iconIndex++),
+    size: precipitationSize / Math.max(
+      iconColumns,
+      iconRows
+    ),
+    type: weather.precipitationType,
+  });
+}
+
+for (const definition of specialSymbols) {
+  specialWeatherIcons.push({
+    ...getIconPosition(iconIndex++),
+    size: slotSize * 0.9,
+    definition,
+  });
+}
       }
     }
 
@@ -359,6 +454,18 @@ export default function WeatherStormSystemsOverlay({
       }
     }
 
+    // Pass 3: Special Weather symbols.
+
+for (const icon of specialWeatherIcons) {
+  renderSpecialWeatherSymbol(
+    context,
+    icon.definition,
+    icon.x,
+    icon.y,
+    icon.size
+  );
+}
+
     context.restore();
 
   }, [
@@ -375,6 +482,7 @@ export default function WeatherStormSystemsOverlay({
     weatherManager,
     cloudCoverCount,
     precipitationCount,
+    specialWeatherDefinitions,
   ]);
 
   return (

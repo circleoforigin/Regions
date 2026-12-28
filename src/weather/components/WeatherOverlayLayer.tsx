@@ -102,6 +102,7 @@ export default function WeatherOverlayLayer({
             weatherManager={weatherManager}
             cloudCoverCount={definitions.cloudCover.length}
             precipitationCount={definitions.precipitation.length}
+            specialWeatherDefinitions={definitions.specialWeather}
           />
         )}
 
