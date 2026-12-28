@@ -46,7 +46,7 @@ moduleEventBus.emit('Regions.WeatherChanged', {
 
   weather: {
     temperature: Math.round(weather.values.temperature),
-
+    specialWeatherTypeIds: weather.specialWeather,
 ...(weather.conditions
   ? {
       visibility: {

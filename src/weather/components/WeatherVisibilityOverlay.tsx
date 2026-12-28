@@ -40,7 +40,7 @@ getSectorWeather: (
 ) => SectorWeatherResult;
 }
 
-const HAZE_COLOR = 'rgba(190, 180, 155, 0.35)';
+const HAZE_COLOR = 'rgba(190, 180, 155, 0.65)';
 
 export default function WeatherVisibilityOverlay({
   map,
