@@ -53,7 +53,7 @@ import {
   type WeatherResolvedConditions,
 } from './generation/WeatherConditionGenerator';
 import {
-  resolveSpecialWeather,
+  resolveCascadingSpecialWeather,
   type WeatherConditionContext,
 } from './generation/WeatherSpecialGenerator';
 
@@ -745,7 +745,7 @@ const wind =
     time
   );
 
-const precipitationType =
+let precipitationType =
   this.getPrecipitationType(
     values.temperature
   );
@@ -775,10 +775,34 @@ const specialWeatherContext: WeatherConditionContext = {
     dayFraction * this.state.timeDefinition.hoursPerDay,
 };
 
-const specialWeather = resolveSpecialWeather(
-  environment?.definitions?.specialWeather ?? [],
-  specialWeatherContext
-);
+const specialWeatherResult =
+  resolveCascadingSpecialWeather(
+    environment?.definitions?.specialWeather ?? [],
+    specialWeatherContext,
+    context => {
+      if (typeof context.temperature !== 'number') {
+        return;
+      }
+
+      context.precipitationType =
+        conditions && conditions.precipitation.index > 0
+          ? this.getPrecipitationType(
+              context.temperature
+            ) ?? undefined
+          : undefined;
+    }
+  );
+
+const specialWeather = specialWeatherResult.activeIds;
+
+const modifiedTemperature = specialWeatherResult.context.temperature;
+
+if (
+  typeof modifiedTemperature === 'number' &&
+  Number.isFinite(modifiedTemperature)
+) {
+  values.temperature = modifiedTemperature;
+}
 
 const result: SectorWeatherResult = {
   sector: { ...sector },
@@ -792,13 +816,17 @@ const result: SectorWeatherResult = {
   specialWeather,
 };
 
+precipitationType =
+  this.getPrecipitationType(
+    values.temperature
+  );
+
 if (cacheable) {
   if (
     this.sectorWeatherCache.size >=
     this.sectorWeatherCacheLimit
   ) {
-    const oldestKey =
-      this.sectorWeatherCache.keys().next().value;
+    const oldestKey = this.sectorWeatherCache.keys().next().value;
 
     if (oldestKey !== undefined) {
       this.sectorWeatherCache.delete(oldestKey);

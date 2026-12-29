@@ -15,6 +15,7 @@ import {
   renderSpecialWeatherSymbol,
 } from './WeatherSpecialRenderer';
 import { resolveSymbol } from '../../symbols/SymbolResolver';
+import { layoutSymbols } from '../../symbols/SymbolLayout';
 
 interface Point {
   x: number;
@@ -377,57 +378,36 @@ const iconCount =
   specialSymbols.length +
   (hasPrecipitation ? 1 : 0);
 
-const iconColumns = Math.max(
-  1,
-  Math.ceil(Math.sqrt(iconCount))
+const placements = layoutSymbols(
+  sectorLeft,
+  sectorTop,
+  stepPx,
+  stepPx,
+  iconCount
 );
-
-const iconRows = Math.max(
-  1,
-  Math.ceil(iconCount / iconColumns)
-);
-
-const slotSize = stepPx / Math.max(
-  iconColumns,
-  iconRows
-);
-
-function getIconPosition(index: number) {
-  const row = Math.floor(index / iconColumns);
-  const column = index % iconColumns;
-
-  const rowCount = Math.min(
-    iconColumns,
-    iconCount - row * iconColumns
-  );
-
-  return {
-    x:
-      sectorLeft + stepPx / 2 +
-      (column - (rowCount - 1) / 2) * slotSize,
-    y:
-      sectorTop + stepPx / 2 +
-      (row - (iconRows - 1) / 2) * slotSize,
-  };
-}
 
 let iconIndex = 0;
 
 if (hasPrecipitation) {
+  const placement = placements[iconIndex++];
+
   precipitationIcons.push({
-    ...getIconPosition(iconIndex++),
-    size: precipitationSize / Math.max(
-      iconColumns,
-      iconRows
-    ),
+    x: placement.x,
+    y: placement.y,
+    size:
+      placement.size *
+      (precipitationSize / stepPx),
     type: weather.precipitationType,
   });
 }
 
 for (const definition of specialSymbols) {
+  const placement = placements[iconIndex++];
+
   specialWeatherIcons.push({
-    ...getIconPosition(iconIndex++),
-    size: slotSize * 0.9,
+    x: placement.x,
+    y: placement.y,
+    size: placement.size * 0.9,
     definition,
   });
 }

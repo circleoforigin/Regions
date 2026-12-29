@@ -67,6 +67,18 @@ export type WeatherConditionRequirement =
       requirement: WeatherConditionRequirement;
     };
 
+export type WeatherConditionEffect =
+  | {
+      conditionId: WeatherConditionId;
+      operation: 'add';
+      value: number;
+    }
+  | {
+      conditionId: WeatherConditionId;
+      operation: 'set';
+      value: string | number | boolean;
+    };
+
 export interface WeatherSpecialDefinition
   extends WeatherNamedDefinition {
   description?: string;
@@ -79,10 +91,7 @@ export interface WeatherSpecialDefinition
     priority: number;
   };
   requirements: WeatherConditionRequirement[];
-  effects: {
-    conditionId: string;
-    value: string | number | boolean;
-  }[];
+  effects: WeatherConditionEffect[];
 }
 
 export interface WeatherWeightVector {

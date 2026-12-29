@@ -1,15 +1,22 @@
 
 import { useEffect, useRef } from 'react';
-
 import type {
   Map as RegionMap,
   MapImageRegistration,
 } from '../../models/Map';
-
 import {
   getSectorSizeInMapUnits,
   OVERWORLD_SECTOR_RESOLUTION,
 } from '../../spatial/Sector';
+import type { WeatherSpecialDefinition } from '../WeatherEnvironment';
+import type { SectorWeatherResult } from '../WeatherManager';
+import {
+  getSpecialWeatherAppearance,
+  renderSpecialWeatherFill,
+  renderSpecialWeatherSymbol,
+} from './WeatherSpecialRenderer';
+import { resolveSymbol } from '../../symbols/SymbolResolver';
+import { layoutSymbols } from '../../symbols/SymbolLayout';
 
 interface Point {
   x: number;
@@ -29,10 +36,12 @@ interface WeatherTemperatureOverlayProps {
   scale: number;
   pan: Point;
 
-  getSectorTemperature: (
-    sectorX: number,
-    sectorY: number
-  ) => number;
+specialWeatherDefinitions: WeatherSpecialDefinition[];
+
+getSectorWeather: (
+  sectorX: number,
+  sectorY: number
+) => SectorWeatherResult;
 }
 
 
@@ -110,7 +119,8 @@ export default function WeatherTemperatureOverlay({
   viewportSize,
   scale,
   pan,
-  getSectorTemperature,
+  specialWeatherDefinitions,
+  getSectorWeather,
 }: WeatherTemperatureOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -223,23 +233,84 @@ const endY = Math.ceil(
     );
     context.clip();
 
-    for (let y = startY; y <= endY; y++) {
-      for (let x = startX; x <= endX; x++) {
-        const temperature =
-          getSectorTemperature(x, y);
+for (let y = startY; y <= endY; y++) {
+  for (let x = startX; x <= endX; x++) {
+    const weather = getSectorWeather(x, y);
 
-        context.fillStyle =
-          getTemperatureColor(temperature);
+    const sectorX = originX + x * stepPx;
+    const sectorY = originY + y * stepPx;
 
-        context.fillRect(
-            originX + x * stepPx,
-            originY + y * stepPx,
-            stepPx,
-            stepPx
-        );
-      }
+    const specialWeather = getSpecialWeatherAppearance(
+      weather.specialWeather,
+      specialWeatherDefinitions,
+      'temperature'
+    );
+
+    const specialFill = specialWeather.find(
+      definition => definition.appearance.symbol === 'fill'
+    );
+
+    const specialSymbols = specialWeather.filter(
+      definition =>
+        definition.appearance.symbol !== 'fill' &&
+        resolveSymbol(definition.appearance.symbol) !== undefined
+    );
+
+    const replaceExisting =
+      (specialFill?.appearance.replaceExisting ?? false) ||
+      specialSymbols.some(
+        definition => definition.appearance.replaceExisting
+      );
+
+    if (!replaceExisting) {
+      context.save();
+
+      context.globalAlpha = 0.6;
+      context.fillStyle = getTemperatureColor(
+        weather.values.temperature
+      );
+
+      context.fillRect(
+        sectorX,
+        sectorY,
+        stepPx,
+        stepPx
+      );
+
+      context.restore();
     }
 
+    if (specialFill) {
+      renderSpecialWeatherFill(
+        context,
+        specialFill,
+        sectorX,
+        sectorY,
+        stepPx
+      );
+    }
+
+    const placements = layoutSymbols(
+      sectorX,
+      sectorY,
+      stepPx,
+      stepPx,
+      specialSymbols.length
+    );
+
+    specialSymbols.forEach((definition, index) => {
+      const placement = placements[index];
+
+      renderSpecialWeatherSymbol(
+        context,
+        definition,
+        placement.x,
+        placement.y,
+        placement.size * 0.9
+      );
+    });
+  }
+}
     context.restore();
   }, [
     map.simulationScale,
@@ -251,7 +322,8 @@ const endY = Math.ceil(
     scale,
     pan.x,
     pan.y,
-    getSectorTemperature,
+    specialWeatherDefinitions,
+    getSectorWeather,
   ]);
 
   return (
@@ -264,7 +336,6 @@ const endY = Math.ceil(
         top: 0,
         width: viewportSize.width,
         height: viewportSize.height,
-        opacity: 0.6,
         pointerEvents: 'none',
       }}
     />

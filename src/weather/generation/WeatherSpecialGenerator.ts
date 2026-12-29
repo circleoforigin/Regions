@@ -2,6 +2,7 @@ import type {
   WeatherConditionId,
   WeatherConditionRequirement,
   WeatherSpecialDefinition,
+  WeatherConditionEffect,
 } from '../WeatherEnvironment';
 
 export type WeatherConditionValue =
@@ -10,6 +11,11 @@ export type WeatherConditionValue =
 export type WeatherConditionContext = Partial<
   Record<WeatherConditionId, WeatherConditionValue>
 >;
+
+export interface WeatherSpecialResult {
+  activeIds: string[];
+  context: WeatherConditionContext;
+}
 
 export function evaluateWeatherRequirement(
   requirement: WeatherConditionRequirement,
@@ -77,6 +83,37 @@ export function evaluateWeatherRequirement(
   }
 }
 
+function applyWeatherConditionEffect(
+  effect: WeatherConditionEffect,
+  context: WeatherConditionContext
+): void {
+  const current = context[effect.conditionId];
+
+  switch (effect.operation) {
+    case 'add':
+      if (
+        typeof current === 'number' &&
+        Number.isFinite(effect.value) &&
+        Number.isFinite(current + effect.value)
+      ) {
+        context[effect.conditionId] =
+          current + effect.value;
+      }
+      break;
+
+    case 'set':
+      if (
+        typeof effect.value === 'number' &&
+        !Number.isFinite(effect.value)
+      ) {
+        return;
+      }
+
+      context[effect.conditionId] = effect.value;
+      break;
+  }
+}
+
 export function resolveSpecialWeather(
   definitions: WeatherSpecialDefinition[],
   context: WeatherConditionContext
@@ -89,4 +126,54 @@ export function resolveSpecialWeather(
       )
     )
     .map(definition => definition.id);
+}
+
+export function resolveCascadingSpecialWeather(
+  definitions: WeatherSpecialDefinition[],
+  baseContext: WeatherConditionContext,
+  synchronizeConditions?: (
+    context: WeatherConditionContext
+  ) => void
+): WeatherSpecialResult {
+  const context = { ...baseContext };
+  const activeIds = new Set<string>();
+
+  while (true) {
+    const qualifying = definitions.filter(
+      definition =>
+        !activeIds.has(definition.id) &&
+        definition.requirements.every(
+          requirement =>
+            evaluateWeatherRequirement(
+              requirement,
+              context
+            )
+        )
+    );
+
+    if (qualifying.length === 0) {
+      break;
+    }
+
+    for (const definition of qualifying) {
+      if (activeIds.has(definition.id)) {
+        continue;
+      }
+
+      activeIds.add(definition.id);
+
+      for (const effect of definition.effects ?? []) {
+        applyWeatherConditionEffect(
+          effect,
+          context
+        );
+      }
+    }
+    synchronizeConditions?.(context);
+  }
+
+  return {
+    activeIds: [...activeIds],
+    context,
+  };
 }

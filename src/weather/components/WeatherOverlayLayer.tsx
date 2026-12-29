@@ -125,25 +125,27 @@ export default function WeatherOverlayLayer({
           />
         )}
 
-      {showTemperature &&
-        weatherManager &&
-        map.simulationScale === 'overworld' && (
-          <WeatherTemperatureOverlay
-            map={map}
-            registration={registration}
-            imageSize={imageSize}
-            viewportSize={viewportSize}
-            scale={scale}
-            pan={pan}
-            getSectorTemperature={(sectorX, sectorY) =>
-              weatherManager.getTemperatureAtSector(
-                map.id,
-                sectorX,
-                sectorY
-              )
-            }
-          />
-        )}
+{showTemperature &&
+  weatherManager &&
+  definitions &&
+  map.simulationScale === 'overworld' && (
+    <WeatherTemperatureOverlay
+      map={map}
+      registration={registration}
+      imageSize={imageSize}
+      viewportSize={viewportSize}
+      scale={scale}
+      pan={pan}
+      specialWeatherDefinitions={definitions.specialWeather}
+      getSectorWeather={(x, y) =>
+        weatherManager.getSectorWeather({
+          worldMapId: map.id,
+          x,
+          y,
+        })
+      }
+    />
+  )}
 
       {showNodes &&
         configuration &&

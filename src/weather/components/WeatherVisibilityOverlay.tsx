@@ -12,7 +12,10 @@ import type { SectorWeatherResult } from '../WeatherManager';
 import {
   getSpecialWeatherAppearance,
   renderSpecialWeatherFill,
+  renderSpecialWeatherSymbol,
 } from './WeatherSpecialRenderer';
+import { resolveSymbol } from '../../symbols/SymbolResolver';
+import { layoutSymbols } from '../../symbols/SymbolLayout';
 
 interface Point {
   x: number;
@@ -180,8 +183,17 @@ export default function WeatherVisibilityOverlay({
         definition.appearance.symbol === 'fill'
     );
 
-    const replaceExisting =
-      specialFill?.appearance.replaceExisting ?? false;
+const specialSymbols = specialWeather.filter(
+  definition =>
+    definition.appearance.symbol !== 'fill' &&
+    resolveSymbol(definition.appearance.symbol) !== undefined
+);
+
+const replaceExisting =
+  (specialFill?.appearance.replaceExisting ?? false) ||
+  specialSymbols.some(
+    definition => definition.appearance.replaceExisting
+  );
 
     const sectorX = originX + x * stepPx;
     const sectorY = originY + y * stepPx;
@@ -206,6 +218,26 @@ export default function WeatherVisibilityOverlay({
         stepPx
       );
     }
+
+    const placements = layoutSymbols(
+  sectorX,
+  sectorY,
+  stepPx,
+  stepPx,
+  specialSymbols.length
+);
+
+specialSymbols.forEach((definition, index) => {
+  const placement = placements[index];
+
+  renderSpecialWeatherSymbol(
+    context,
+    definition,
+    placement.x,
+    placement.y,
+    placement.size * 0.9
+  );
+});
   }
 }
 
