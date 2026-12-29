@@ -56,9 +56,12 @@ moduleEventBus.emit('Regions.WeatherChanged', {
       cloudCoverTypeId:
         weather.conditions.cloudCover.id,
 
-      precipitation: {
-        typeId: weather.conditions.precipitation.id,
-      },
+precipitation: {
+  typeId: weather.conditions.precipitation.id,
+
+  precipitationTypeId:
+    weather.precipitationType ?? undefined,
+},
     }
   : {}),
 
