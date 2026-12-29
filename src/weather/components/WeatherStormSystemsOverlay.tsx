@@ -18,7 +18,11 @@ import {
   renderSpecialWeatherSymbol,
 } from './WeatherSpecialRenderer';
 import { resolveSymbol } from '../../symbols/SymbolResolver';
-import { layoutSymbols } from '../../symbols/SymbolLayout';
+import {
+  SYMBOL_CYCLE_INTERVAL_MS,
+  getSymbolCycleTick,
+  getCycledSymbol,
+} from '../../symbols/SymbolCycle';
 import { renderSymbol } from '../../symbols/SymbolRenderer';
 
 interface Point {
@@ -189,6 +193,7 @@ export default function WeatherStormSystemsOverlay({
   specialWeatherDefinitions,
 }: WeatherStormSystemsOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const symbolCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -207,6 +212,18 @@ export default function WeatherStormSystemsOverlay({
 
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
+
+        const symbolCanvas = symbolCanvasRef.current;
+    if (!symbolCanvas) return;
+
+    const symbolContext = symbolCanvas.getContext('2d');
+    if (!symbolContext) return;
+
+    symbolCanvas.width = canvas.width;
+    symbolCanvas.height = canvas.height;
+
+    symbolContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+    symbolContext.clearRect(0, 0, width, height);
 
     if (
       map.simulationScale !== 'overworld' ||
@@ -284,19 +301,23 @@ export default function WeatherStormSystemsOverlay({
       (bottom - originY) / stepPx
     ) - 1;
 
-const precipitationIcons: {
+type SectorSymbol =
+  | {
+      kind: 'precipitation';
+      size: number;
+      type: string | null;
+    }
+  | {
+      kind: 'special';
+      size: number;
+      definition: WeatherSpecialDefinition;
+    };
+
+const sectorSymbols: {
   x: number;
   y: number;
-  size: number;
-  type: string | null;
+  symbols: SectorSymbol[];
 }[] = [];
-
-    const specialWeatherIcons: {
-        x: number;
-        y: number;
-        size: number;
-        definition: WeatherSpecialDefinition;
-    }[] = [];
 
     context.save();
 
@@ -378,113 +399,152 @@ const precipitationSize = replaceExisting
       stepPx
     );
 
-const hasPrecipitation = precipitationSize > 0;
+const symbols: SectorSymbol[] = [];
 
-const iconCount =
-  specialSymbols.length +
-  (hasPrecipitation ? 1 : 0);
-
-const placements = layoutSymbols(
-  sectorLeft,
-  sectorTop,
-  stepPx,
-  stepPx,
-  iconCount
-);
-
-let iconIndex = 0;
-
-if (hasPrecipitation) {
-  const placement = placements[iconIndex++];
-
-  precipitationIcons.push({
-    x: placement.x,
-    y: placement.y,
-    size:
-      placement.size *
-      (precipitationSize / stepPx),
+if (precipitationSize > 0) {
+  symbols.push({
+    kind: 'precipitation',
+    size: precipitationSize,
     type: weather.precipitationType,
   });
 }
 
 for (const definition of specialSymbols) {
-  const placement = placements[iconIndex++];
-
-  specialWeatherIcons.push({
-    x: placement.x,
-    y: placement.y,
-    size: placement.size * 0.9,
+  symbols.push({
+    kind: 'special',
+    size: stepPx * 0.9,
     definition,
+  });
+}
+
+if (symbols.length > 0) {
+  sectorSymbols.push({
+    x: sectorLeft + stepPx / 2,
+    y: sectorTop + stepPx / 2,
+    symbols,
   });
 }
       }
     }
 
-    // Pass 2: Precipitation icons.
+        context.restore();
 
-for (const icon of precipitationIcons) {
-  if (icon.type === 'snow') {
-    drawSnowflake(
-      context,
-      icon.x,
-      icon.y,
-      icon.size
-    );
+    function drawSymbols() {
+      symbolContext!.clearRect(0, 0, width, height);
 
-    continue;
-  }
+      symbolContext!.save();
 
-  if (icon.type === 'rain') {
-    drawRaindrop(
-      context,
-      icon.x,
-      icon.y,
-      icon.size
-    );
+      symbolContext!.beginPath();
+      symbolContext!.rect(
+        left,
+        top,
+        right - left,
+        bottom - top
+      );
+      symbolContext!.clip();
 
-    continue;
-  }
+      const tick = getSymbolCycleTick();
 
-  const replacement =
-    precipitationReplacements?.find(
-      definition => definition.id === icon.type
-    );
+      for (const sector of sectorSymbols) {
+        const symbol = getCycledSymbol(
+          sector.symbols,
+          tick
+        );
 
-  const symbol = replacement
-    ? resolveSymbol(replacement.symbol)
-    : undefined;
+        if (!symbol) continue;
 
-  if (symbol) {
-    renderSymbol(context, symbol, {
-      x: icon.x,
-      y: icon.y,
-      size: icon.size,
-      color: '#F0F8FF',
-      opacity: 1,
-    });
-  } else {
-    drawRaindrop(
-      context,
-      icon.x,
-      icon.y,
-      icon.size
-    );
-  }
-}
+        if (symbol.kind === 'special') {
+          renderSpecialWeatherSymbol(
+            symbolContext!,
+            symbol.definition,
+            sector.x,
+            sector.y,
+            symbol.size
+          );
 
-    // Pass 3: Special Weather symbols.
+          continue;
+        }
 
-for (const icon of specialWeatherIcons) {
-  renderSpecialWeatherSymbol(
-    context,
-    icon.definition,
-    icon.x,
-    icon.y,
-    icon.size
-  );
-}
+        if (symbol.type === 'snow') {
+          drawSnowflake(
+            symbolContext!,
+            sector.x,
+            sector.y,
+            symbol.size
+          );
 
+          continue;
+        }
+
+        if (symbol.type === 'rain') {
+          drawRaindrop(
+            symbolContext!,
+            sector.x,
+            sector.y,
+            symbol.size
+          );
+
+          continue;
+        }
+
+        const replacement =
+          precipitationReplacements?.find(
+            definition => definition.id === symbol.type
+          );
+
+        const resolved = replacement
+          ? resolveSymbol(replacement.symbol)
+          : undefined;
+
+        if (resolved) {
+          renderSymbol(symbolContext!, resolved, {
+            x: sector.x,
+            y: sector.y,
+            size: symbol.size,
+            color: '#F0F8FF',
+            opacity: 1,
+          });
+        } else {
+          drawRaindrop(
+            symbolContext!,
+            sector.x,
+            sector.y,
+            symbol.size
+          );
+        }
+      }
+
+      symbolContext!.restore();
+    }
+
+    drawSymbols();
+
+    if (!sectorSymbols.some(
+      sector => sector.symbols.length > 1
+    )) {
+      return;
+    }
+
+    let timer: number;
+
+    function scheduleNextCycle() {
+      const delay =
+        SYMBOL_CYCLE_INTERVAL_MS -
+        (Date.now() % SYMBOL_CYCLE_INTERVAL_MS);
+
+      timer = window.setTimeout(() => {
+        drawSymbols();
+        scheduleNextCycle();
+      }, delay);
+    }
+
+    scheduleNextCycle();
+
+    return () => {
+      window.clearTimeout(timer);
+    };
     context.restore();
+    symbolContext.restore();
 
   }, [
     map.id,
@@ -505,17 +565,32 @@ for (const icon of specialWeatherIcons) {
   ]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      style={{
-        position: 'absolute',
-        left: 0,
-        top: 0,
-        width: viewportSize.width,
-        height: viewportSize.height,
-        pointerEvents: 'none',
-      }}
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: viewportSize.width,
+          height: viewportSize.height,
+          pointerEvents: 'none',
+        }}
+      />
+
+      <canvas
+        ref={symbolCanvasRef}
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: viewportSize.width,
+          height: viewportSize.height,
+          pointerEvents: 'none',
+        }}
+      />
+    </>
   );
 }

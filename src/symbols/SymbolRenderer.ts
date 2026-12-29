@@ -43,6 +43,9 @@ export function renderSymbol(
     context.translate(-width / 2, -height / 2);
 
     for (const definition of symbol.paths) {
+      context.fillStyle = definition.color ?? color;
+      context.strokeStyle = definition.color ?? color;
+
       const path = new Path2D(definition.d);
 
       if (definition.fill) {
