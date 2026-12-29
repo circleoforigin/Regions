@@ -796,15 +796,18 @@ const specialWeatherResult =
       context.precipitationType =
         conditions && conditions.precipitation.index > 0
           ? this.getPrecipitationType(
-              context.temperature
+              context.temperature,
+              context
             ) ?? undefined
           : undefined;
     }
   );
 
-const specialWeather = specialWeatherResult.activeIds;
+const specialWeather =
+  specialWeatherResult.activeIds;
 
-const modifiedTemperature = specialWeatherResult.context.temperature;
+const modifiedTemperature =
+  specialWeatherResult.context.temperature;
 
 if (
   typeof modifiedTemperature === 'number' &&
@@ -812,6 +815,12 @@ if (
 ) {
   values.temperature = modifiedTemperature;
 }
+
+precipitationType =
+  this.getPrecipitationType(
+    values.temperature,
+    specialWeatherResult.context
+  );
 
 const result: SectorWeatherResult = {
   sector: { ...sector },
@@ -824,12 +833,6 @@ const result: SectorWeatherResult = {
   precipitationType,
   specialWeather,
 };
-
-precipitationType =
-  this.getPrecipitationType(
-    values.temperature,
-    specialWeatherResult.context
-  );
 
 if (cacheable) {
   if (

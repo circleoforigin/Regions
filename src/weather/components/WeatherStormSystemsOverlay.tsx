@@ -8,7 +8,10 @@ import {
   OVERWORLD_SECTOR_RESOLUTION,
 } from '../../spatial/Sector';
 import type { WeatherManager } from '../WeatherManager';
-import type { WeatherSpecialDefinition } from '../WeatherEnvironment';
+import type {
+  WeatherSpecialDefinition,
+  WeatherPrecipitationReplacementDefinition,
+} from '../WeatherEnvironment';
 import {
   getSpecialWeatherAppearance,
   renderSpecialWeatherFill,
@@ -16,6 +19,7 @@ import {
 } from './WeatherSpecialRenderer';
 import { resolveSymbol } from '../../symbols/SymbolResolver';
 import { layoutSymbols } from '../../symbols/SymbolLayout';
+import { renderSymbol } from '../../symbols/SymbolRenderer';
 
 interface Point {
   x: number;
@@ -37,6 +41,7 @@ interface WeatherStormSystemsOverlayProps {
   weatherManager: WeatherManager;
   cloudCoverCount: number;
   precipitationCount: number;
+  precipitationReplacements?: WeatherPrecipitationReplacementDefinition[];
   specialWeatherDefinitions: WeatherSpecialDefinition[];
 }
 
@@ -180,6 +185,7 @@ export default function WeatherStormSystemsOverlay({
   weatherManager,
   cloudCoverCount,
   precipitationCount,
+  precipitationReplacements,
   specialWeatherDefinitions,
 }: WeatherStormSystemsOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -278,12 +284,12 @@ export default function WeatherStormSystemsOverlay({
       (bottom - originY) / stepPx
     ) - 1;
 
-    const precipitationIcons: {
-      x: number;
-      y: number;
-      size: number;
-      type: 'rain' | 'snow' | null;
-    }[] = [];
+const precipitationIcons: {
+  x: number;
+  y: number;
+  size: number;
+  type: string | null;
+}[] = [];
 
     const specialWeatherIcons: {
         x: number;
@@ -416,23 +422,55 @@ for (const definition of specialSymbols) {
 
     // Pass 2: Precipitation icons.
 
-    for (const icon of precipitationIcons) {
-      if (icon.type === 'snow') {
-        drawSnowflake(
-          context,
-          icon.x,
-          icon.y,
-          icon.size
-        );
-      } else {
-        drawRaindrop(
-          context,
-          icon.x,
-          icon.y,
-          icon.size
-        );
-      }
-    }
+for (const icon of precipitationIcons) {
+  if (icon.type === 'snow') {
+    drawSnowflake(
+      context,
+      icon.x,
+      icon.y,
+      icon.size
+    );
+
+    continue;
+  }
+
+  if (icon.type === 'rain') {
+    drawRaindrop(
+      context,
+      icon.x,
+      icon.y,
+      icon.size
+    );
+
+    continue;
+  }
+
+  const replacement =
+    precipitationReplacements?.find(
+      definition => definition.id === icon.type
+    );
+
+  const symbol = replacement
+    ? resolveSymbol(replacement.symbol)
+    : undefined;
+
+  if (symbol) {
+    renderSymbol(context, symbol, {
+      x: icon.x,
+      y: icon.y,
+      size: icon.size,
+      color: '#F0F8FF',
+      opacity: 1,
+    });
+  } else {
+    drawRaindrop(
+      context,
+      icon.x,
+      icon.y,
+      icon.size
+    );
+  }
+}
 
     // Pass 3: Special Weather symbols.
 
@@ -462,6 +500,7 @@ for (const icon of specialWeatherIcons) {
     weatherManager,
     cloudCoverCount,
     precipitationCount,
+    precipitationReplacements,
     specialWeatherDefinitions,
   ]);
 
