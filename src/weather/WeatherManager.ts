@@ -56,6 +56,7 @@ import {
   resolveCascadingSpecialWeather,
   type WeatherConditionContext,
 } from './generation/WeatherSpecialGenerator';
+import { resolvePrecipitationType } from './generation/WeatherPrecipitationResolver';
 
 export interface WeatherTimeDefinition {
   secondsPerMinute: number;
@@ -151,9 +152,7 @@ export interface WeatherManagerState {
   secondsPerDay: number;
 }
 
-export type WeatherPrecipitationType =
-  | 'rain'
-  | 'snow';
+export type WeatherPrecipitationType = string;
 
 export interface SectorWeatherResult {
   sector: SectorAddress;
@@ -558,21 +557,24 @@ public getSectorWind(
  * the Ruleset's rain/snow threshold.
  */
 public getPrecipitationType(
-  temperature: number
+  temperature: number,
+  context: WeatherConditionContext = {}
 ): WeatherPrecipitationType | null {
-  const threshold =
-    this.state.environment
-      ?.definitions
-      ?.temperature
-      .rainSnowThreshold;
+  const definitions =
+    this.state.environment?.definitions;
 
-  if (threshold === undefined) {
+  if (!definitions) {
     return null;
   }
 
-  return temperature <= threshold
-    ? 'snow'
-    : 'rain';
+  return resolvePrecipitationType(
+    definitions.temperature.rainSnowThreshold,
+    definitions.precipitationReplacements ?? [],
+    {
+      ...context,
+      temperature,
+    }
+  );
 }
 
 /**
@@ -597,12 +599,10 @@ public getSectorWeather(
 
   const cacheable = time === this.state.time;
 
-const cacheKey =
-  `${sector.worldMapId}:${sector.x}:${sector.y}`;
+const cacheKey = `${sector.worldMapId}:${sector.x}:${sector.y}`;
 
 if (cacheable) {
-  const cached =
-    this.sectorWeatherCache.get(cacheKey);
+  const cached = this.sectorWeatherCache.get(cacheKey);
 
   if (cached) {
     return cached;
@@ -625,11 +625,9 @@ if (cacheable) {
       movementCycle
     );
 
-  const baselineTemperature =
-    this.getCurrentTemperature(time).temperature;
+  const baselineTemperature = this.getCurrentTemperature(time).temperature;
 
-  const dayFraction =
-    ((time / secondsPerDay) % 1 + 1) % 1;
+  const dayFraction = ((time / secondsPerDay) % 1 + 1) % 1;
 
   let pressureConditionModifier = 0;
   let weightedPressure = 0;
@@ -775,6 +773,17 @@ const specialWeatherContext: WeatherConditionContext = {
     dayFraction * this.state.timeDefinition.hoursPerDay,
 };
 
+precipitationType =
+  this.getPrecipitationType(
+    values.temperature,
+    specialWeatherContext
+  );
+
+specialWeatherContext.precipitationType =
+  conditions && conditions.precipitation.index > 0
+    ? precipitationType ?? undefined
+    : undefined;
+
 const specialWeatherResult =
   resolveCascadingSpecialWeather(
     environment?.definitions?.specialWeather ?? [],
@@ -818,7 +827,8 @@ const result: SectorWeatherResult = {
 
 precipitationType =
   this.getPrecipitationType(
-    values.temperature
+    values.temperature,
+    specialWeatherResult.context
   );
 
 if (cacheable) {

@@ -87,29 +87,31 @@ function applyWeatherConditionEffect(
   effect: WeatherConditionEffect,
   context: WeatherConditionContext
 ): void {
-  const current = context[effect.conditionId];
+  switch (effect.conditionId) {
+    case 'temperature': {
+      const current = context.temperature;
 
-  switch (effect.operation) {
-    case 'add':
       if (
-        typeof current === 'number' &&
-        Number.isFinite(effect.value) &&
-        Number.isFinite(current + effect.value)
-      ) {
-        context[effect.conditionId] =
-          current + effect.value;
-      }
-      break;
-
-    case 'set':
-      if (
-        typeof effect.value === 'number' &&
+        typeof current !== 'number' ||
+        typeof effect.value !== 'number' ||
         !Number.isFinite(effect.value)
       ) {
         return;
       }
 
-      context[effect.conditionId] = effect.value;
+      const result =
+        effect.operation === 'add'
+          ? current + effect.value
+          : effect.value;
+
+      if (Number.isFinite(result)) {
+        context.temperature = result;
+      }
+
+      break;
+    }
+
+    default:
       break;
   }
 }

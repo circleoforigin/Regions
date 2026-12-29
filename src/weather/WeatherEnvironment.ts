@@ -107,6 +107,13 @@ export interface WeatherSeasonWeights {
   windStrength: WeatherWeightVector[];
 }
 
+export interface WeatherPrecipitationReplacementDefinition
+  extends WeatherNamedDefinition {
+  symbol: string;
+  priority: number;
+  requirements: WeatherConditionRequirement[];
+}
+
 export interface WeatherEnvironmentDefinitions {
   seasons: WeatherSeasonDefinition[];
 
@@ -118,6 +125,7 @@ export interface WeatherEnvironmentDefinitions {
   visibility: WeatherWeightedDefinition[];
   cloudCover: WeatherWeightedDefinition[];
   precipitation: WeatherWeightedDefinition[];
+  precipitationReplacements?: WeatherPrecipitationReplacementDefinition[];
   windStrength: WeatherWindStrengthDefinition[];
   windDirections: WeatherWindDirectionDefinition[];
   specialWeather: WeatherSpecialDefinition[];
