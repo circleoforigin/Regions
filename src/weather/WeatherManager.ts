@@ -58,6 +58,7 @@ import {
 } from './generation/WeatherSpecialGenerator';
 import { resolvePrecipitationType } from './generation/WeatherPrecipitationResolver';
 import type { SeasonalTemperatureCalendar } from './TemperatureManager';
+import { getWeatherMovementStep } from './WeatherMovementCycle';
 
 export interface WeatherTimeDefinition {
   secondsPerMinute: number;
@@ -188,6 +189,8 @@ export interface SectorWeatherResult {
   precipitationType: WeatherPrecipitationType | null;
   specialWeather: string[];
 }
+
+export const WEATHER_INTERPOLATION_STEP_MINUTES = 5;
 
 /**
  * Top-level controller for SettingForge weather.
@@ -320,6 +323,14 @@ public getUpdateIntervalSeconds(): number {
   );
 }
 
+public getInterpolationStepSeconds(): number
+{
+  return (
+    WEATHER_INTERPOLATION_STEP_MINUTES *
+    this.state.timeDefinition.secondsPerMinute
+  );
+}
+
 public getUpdateIntervalIndex(
   time: number = this.state.time
 ): number {
@@ -336,6 +347,133 @@ public getNextUpdateTime(
     time,
     this.getUpdateIntervalSeconds()
   );
+}
+
+public getNextSectorAtmosphericUpdateTime(
+  sector: SectorAddress,
+  time: number = this.state.time
+): number
+{
+  const {
+    configuration,
+    movementCycle,
+    secondsPerDay,
+    seasonCalendar,
+  } = this.state;
+
+  const { influences } =
+    resolveSectorNodeInfluences(
+      sector,
+      time,
+      secondsPerDay,
+      configuration,
+      movementCycle
+    );
+
+  const movementStep =
+    getWeatherMovementStep(
+      time / secondsPerDay,
+      configuration
+    );
+
+  let nextUpdateTime =
+    (movementStep + 1) *
+    secondsPerDay /
+    configuration.movement.stepsPerDay;
+
+  const intervalSeconds =
+    this.getUpdateIntervalSeconds();
+
+  const stepSeconds =
+    this.getInterpolationStepSeconds();
+
+  for (const influence of influences)
+  {
+    const { nodeX, nodeY } = influence;
+
+    const position =
+      this.getNodeTransitionPosition(
+        nodeX,
+        nodeY,
+        time
+      );
+
+    const offset =
+      this.getNodeTransitionOffset(
+        nodeX,
+        nodeY
+      );
+
+    const transitionStart =
+      (position.startInterval - offset) *
+      intervalSeconds;
+
+    const interpolationEnd =
+      transitionStart + intervalSeconds;
+
+    const transitionEnd =
+      (position.endInterval - offset) *
+      intervalSeconds;
+
+    if (time < interpolationEnd)
+    {
+      const elapsedSeconds =
+        time - transitionStart;
+
+      const nextStep =
+        transitionStart +
+        (
+          Math.floor(
+            elapsedSeconds / stepSeconds
+          ) + 1
+        ) * stepSeconds;
+
+      nextUpdateTime = Math.min(
+        nextUpdateTime,
+        nextStep,
+        interpolationEnd
+      );
+    }
+    else
+    {
+      nextUpdateTime = Math.min(
+        nextUpdateTime,
+        transitionEnd
+      );
+    }
+  }
+
+  const years = [
+    seasonCalendar.previous,
+    seasonCalendar.current,
+    seasonCalendar.next,
+  ];
+
+  for (const year of years)
+  {
+    for (const start of year.starts)
+    {
+      if (start.time > time)
+      {
+        nextUpdateTime = Math.min(
+          nextUpdateTime,
+          start.time
+        );
+      }
+    }
+  }
+
+  if (
+    !Number.isFinite(nextUpdateTime) ||
+    nextUpdateTime <= time
+  )
+  {
+    throw new Error(
+      'Invalid sector atmospheric update time.'
+    );
+  }
+
+  return nextUpdateTime;
 }
 
 public getNodeMidpointTarget(
@@ -449,10 +587,30 @@ public getNodeWeatherRolls(
       position.index - 1
     ).rolls;
 
-  const progress = Math.max(
-    0,
-    Math.min(1, elapsedHours)
+const interpolationStepSeconds =
+  this.getInterpolationStepSeconds();
+
+const elapsedSeconds =
+  elapsedHours * intervalSeconds;
+
+const completedSteps =
+  Math.floor(
+    elapsedSeconds /
+    interpolationStepSeconds
   );
+
+const interpolatedSeconds =
+  completedSteps *
+  interpolationStepSeconds;
+
+const progress = Math.max(
+  0,
+  Math.min(
+    1,
+    interpolatedSeconds /
+    intervalSeconds
+  )
+);
 
   const interpolate = (
     from: number,

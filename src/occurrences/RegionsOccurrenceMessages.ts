@@ -107,6 +107,38 @@ export const REGIONS_OCCURRENCE_MESSAGES = {
       'location',
     ],
   },
+
+    weatherChange: {
+    label: 'Weather Change',
+    template:
+      'For {piece}, {category} changes from {previous} to {current}.',
+    variables: [
+      'piece',
+      'category',
+      'previous',
+      'current',
+    ],
+  },
+
+  weatherBegin: {
+    label: 'Weather Begins',
+    template:
+      '{weather} develops around {piece}.',
+    variables: [
+      'piece',
+      'weather',
+    ],
+  },
+
+  weatherEnd: {
+    label: 'Weather Ends',
+    template:
+      '{weather} subsides around {piece}.',
+    variables: [
+      'piece',
+      'weather',
+    ],
+  },
 } as const satisfies Record<
   string,
   RegionsOccurrenceMessageDefinition

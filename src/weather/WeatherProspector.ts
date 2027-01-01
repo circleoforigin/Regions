@@ -34,8 +34,11 @@ export function* prospectSectorWeather(
       time
     );
 
-    const nextTime =
-      weatherManager.getNextUpdateTime(time);
+const nextTime =
+  weatherManager.getNextSectorAtmosphericUpdateTime(
+    sector,
+    time
+  );
 
     if (
       !Number.isFinite(nextTime) ||
