@@ -543,9 +543,7 @@ if (symbols.length > 0) {
     return () => {
       window.clearTimeout(timer);
     };
-    context.restore();
-    symbolContext.restore();
-
+    
   }, [
     map.id,
     map.simulationScale,

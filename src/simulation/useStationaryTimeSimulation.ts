@@ -11,6 +11,7 @@ import { mapRepository } from '../maps/MapRepository';
 import { moduleEventBus } from '../host/ModuleBus';
 import { resolvePieceLocation } from '../locations/PieceLocationResolver';
 import type { Feature } from '../models/Feature';
+import type { SectorExposureInterval } from './SectorExposureInterval';
 
 interface StationaryTimeSimulationOptions
 {
@@ -132,9 +133,17 @@ export function useStationaryTimeSimulation(
           map
         );
 
-      const duration =
-        endTime -
-        startTime;
+      const duration = endTime - startTime;
+
+      const sectorExposureInterval: SectorExposureInterval | null =
+  location.sector && endTime > startTime
+    ? {
+        pieceId: piece.id,
+        sector: location.sector,
+        startTime,
+        endTime,
+      }
+    : null;
 
 moduleEventBus.emit(
   'Regions.TimeProspected',
@@ -148,6 +157,7 @@ moduleEventBus.emit(
     duration,
     piece,
     area: location.area,
+    sectorExposureInterval,
   }
 );
 

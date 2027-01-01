@@ -507,6 +507,7 @@ export function createTravelRecalculateOccurrence(
       remainingDistance,
       distanceFromLegStart:
         point.distanceFromLegStart.value,
+      sector: point.sectorCrossing?.to,
     },
   };
 }
