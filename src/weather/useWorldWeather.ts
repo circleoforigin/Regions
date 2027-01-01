@@ -690,6 +690,7 @@ const weatherManager = useMemo(() => {
     !windField ||
     !temperatureManager ||
     !seasonalTemperatureProfile ||
+    !seasonCalendar ||
     !clockState ||
     !Number.isFinite(clockState.secondsPerDay) ||
     clockState.secondsPerDay <= 0
@@ -712,6 +713,7 @@ const weatherManager = useMemo(() => {
     environment,
     temperatureManager,
     seasonalTemperatureProfile,
+    seasonCalendar,
     time: clockState.time,
     secondsPerDay: clockState.secondsPerDay,
   });

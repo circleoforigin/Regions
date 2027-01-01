@@ -57,6 +57,7 @@ import {
   type WeatherConditionContext,
 } from './generation/WeatherSpecialGenerator';
 import { resolvePrecipitationType } from './generation/WeatherPrecipitationResolver';
+import type { SeasonalTemperatureCalendar } from './TemperatureManager';
 
 export interface WeatherTimeDefinition {
   secondsPerMinute: number;
@@ -148,6 +149,7 @@ export interface WeatherManagerState {
   environment: WeatherEnvironmentSnapshot | null;
   temperatureManager: TemperatureManager;
   seasonalTemperatureProfile: SeasonalTemperatureProfile;
+  seasonCalendar: SeasonalTemperatureCalendar;
   time: number;
   secondsPerDay: number;
 }
@@ -260,17 +262,52 @@ private getNodeTransitionPosition(
   );
 }
 
- public getProbabilityCharts():
-  WeatherProbabilityCharts | null {
+public getSeasonAtTime(
+  time: number = this.state.time
+): string | undefined
+{
+  const { seasonCalendar } = this.state;
+
+  const years = [
+    seasonCalendar.next,
+    seasonCalendar.current,
+    seasonCalendar.previous,
+  ];
+
+  for (const year of years)
+  {
+    for (
+      let index = year.starts.length - 1;
+      index >= 0;
+      index--
+    )
+    {
+      const start = year.starts[index];
+
+      if (start.time <= time)
+      {
+        return start.seasonId;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+ public getProbabilityCharts(
+  time: number = this.state.time
+): WeatherProbabilityCharts | null
+{
   const environment = this.state.environment;
 
-  if (!environment?.definitions) {
+  if (!environment?.definitions)
+  {
     return null;
   }
 
   return createWeatherProbabilityCharts(
     environment.definitions,
-    environment.seasonId,
+    this.getSeasonAtTime(time),
     environment.overrides?.seasonalWeightVectors
   );
 }
@@ -710,8 +747,7 @@ const finalizedRolls =
     modifiedRolls
   );
 
-const charts =
-  this.getProbabilityCharts();
+const charts = this.getProbabilityCharts(time);
 
 const conditions = charts
   ? resolveWeatherConditions(
@@ -767,7 +803,7 @@ const specialWeatherContext: WeatherConditionContext = {
 
   pressure: sectorPressure,
 
-  season: environment?.seasonId,
+  season: this.getSeasonAtTime(time),
 
   timeOfDay:
     dayFraction * this.state.timeDefinition.hoursPerDay,

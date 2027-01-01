@@ -9,6 +9,8 @@ import { getRouteLegs } from '../models/Route';
 import type { ActiveRulesetInteraction } from '../rules/RulesetInteraction';
 import { moduleEventBus } from '../host/ModuleBus';
 import { generateTravelOccurrences } from '../occurrences/TravelOccurrenceGenerator';
+import type { SectorAddress } from '../spatial/Sector';
+import type { SectorExposureInterval } from './SectorExposureInterval';
 
 interface TravelSimulationOptions
 {
@@ -34,14 +36,15 @@ export function useTravelSimulation(
     removeInvalidRoutes,
   } = options;
 
-  const prospectRouteLeg =
-    async (
-      route: Route,
-      routeLeg: RouteLeg,
-      startTime: number,
-      distanceOverride?: number,
-      distanceFromLegStartOverride?: number
-    ) =>
+const prospectRouteLeg =
+  async (
+    route: Route,
+    routeLeg: RouteLeg,
+    startTime: number,
+    distanceOverride?: number,
+    distanceFromLegStartOverride?: number,
+    sectorOverride?: SectorAddress
+  ) =>
     {
       if (!activeProject)
       {
@@ -172,60 +175,100 @@ export function useTravelSimulation(
           }
         );
 
-      const endTime =
-        startTime +
-        result.duration;
+const endTime =
+  startTime +
+  result.duration;
 
-      moduleEventBus.emit(
-        'Regions.TravelLegProspected',
-        {
-          pieceId: spatialPiece.id,
-          routeId: route.id,
-          routeLegId: routeLeg.id,
-          startTime,
-          endTime,
-          duration: result.duration,
-          speedMph: result.speedMph,
-          distance,
+const routeLegs =
+  getRouteLegs(route);
 
-          startDistanceFromLegStart:
-            distanceFromLegStart,
+const isRouteEnd =
+  routeLeg.index ===
+  routeLegs.length - 1;
 
-          endDistanceFromLegStart:
-            distanceFromLegStart +
-            distance.value,
+const occurrences =
+  generateTravelOccurrences({
+    pieceId: spatialPiece.id,
+    pieceName: spatialPiece.name,
+    endpointFeatureName:
+      endpointFeature?.name,
 
-          pace,
-          endpoint: legProfile.endpoint,
-          piece: spatialPiece,
-          route,
-          routeLeg,
-        }
-      );
+    routeLeg,
+    legProfile,
+    isRouteEnd,
+    startTime,
+    endTime,
+    duration: result.duration,
+    distanceFromLegStart,
+  });
 
-      const routeLegs =
-        getRouteLegs(route);
+const recalculateOccurrence =
+  occurrences.find(
+    occurrence =>
+      occurrence.reaction === 'recalculate'
+  );
 
-      const isRouteEnd =
-        routeLeg.index ===
-        routeLegs.length - 1;
+const crossingPayload =
+  recalculateOccurrence?.payload as
+    | { fromSector?: SectorAddress }
+    | undefined;
 
-      const occurrences =
-        generateTravelOccurrences({
-          pieceId: spatialPiece.id,
-          pieceName: spatialPiece.name,
+const lastCrossing =
+  !recalculateOccurrence
+    ? [...legProfile.points]
+        .reverse()
+        .find(point => point.sectorCrossing)
+        ?.sectorCrossing
+    : undefined;
 
-          endpointFeatureName:
-            endpointFeature?.name,
+const sector =
+  sectorOverride ??
+  crossingPayload?.fromSector ??
+  lastCrossing?.to ??
+  legProfile.points[0]?.spatialContext?.sector;
 
-          routeLeg,
-          legProfile,
-          isRouteEnd,
-          startTime,
-          endTime,
-          duration: result.duration,
-          distanceFromLegStart,
-        });
+const exposureEndTime =
+  recalculateOccurrence?.simulationTime ??
+  endTime;
+
+const sectorExposureInterval: SectorExposureInterval | null =
+  sector && exposureEndTime > startTime
+    ? {
+        pieceId: spatialPiece.id,
+        sector,
+        startTime,
+        endTime: exposureEndTime,
+      }
+    : null;
+
+moduleEventBus.emit(
+  'Regions.TravelLegProspected',
+  {
+    pieceId: spatialPiece.id,
+    routeId: route.id,
+    routeLegId: routeLeg.id,
+    startTime,
+    endTime,
+    duration: result.duration,
+    speedMph: result.speedMph,
+    distance,
+
+    startDistanceFromLegStart:
+      distanceFromLegStart,
+
+    endDistanceFromLegStart:
+      distanceFromLegStart + distance.value,
+
+    pace,
+    endpoint: legProfile.endpoint,
+    piece: spatialPiece,
+    route,
+    routeLeg,
+
+    sector,
+    sectorExposureInterval,
+  }
+);
 
       await moduleEventBus.request(
         'occurrences.submit',
@@ -372,6 +415,7 @@ export function useTravelSimulation(
 
                   remainingDistance?: number;
                   distanceFromLegStart?: number;
+                  sector?: SectorAddress;
                 }
               | undefined;
 
@@ -496,24 +540,24 @@ export function useTravelSimulation(
               'Regions.ContinueTravel recalculation requires a valid remaining distance.'
             );
           }
+const prospected =
+  await prospectRouteLeg(
+    route,
+    targetLeg,
+    payload.startTime,
 
-          const prospected =
-            await prospectRouteLeg(
-              route,
-              targetLeg,
-              payload.startTime,
+    payload.mode === 'recalculate'
+      ? remainingDistance
+      : undefined,
 
-              payload.mode ===
-                'recalculate'
-                ? remainingDistance
-                : undefined,
+    payload.mode === 'recalculate'
+      ? payload.distanceFromLegStart
+      : undefined,
 
-              payload.mode ===
-                'recalculate'
-                ? payload
-                    .distanceFromLegStart
-                : undefined
-            );
+    payload.mode === 'recalculate'
+      ? payload.sector
+      : undefined
+  );
 
           return {
             accepted: prospected,
